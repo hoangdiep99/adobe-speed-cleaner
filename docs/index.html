@@ -1,0 +1,1186 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Adobe Speed Cleaner Pro v2.0 — Dọn Cache, Chuyển Ổ Junction &amp; Tối Ưu Lightroom</title>
+  <meta name="description" content="Tiện ích Tiếng Việt mã nguồn mở siêu nhẹ (~208 KB Native C# WPF) dành cho Windows 10/11: Dọn sạch Scratch Disk &amp; Media Cache Adobe, chuyển ổ đa thư mục Junction (mklink /J) cứu hàng chục GB ổ C:, tối ưu Lightroom Catalog &amp; chẩn đoán NVMe SSD vs HDD." />
+
+  <!-- Open Graph / Social Sharing (Zalo, Facebook, Telegram) -->
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://hoangdiep99.github.io/adobe-speed-cleaner/" />
+  <meta property="og:title" content="Adobe Speed Cleaner Pro v2.0 — Dọn Mượt Adobe, Chuyển Ổ Junction &amp; Tối Ưu Lightroom" />
+  <meta property="og:description" content="Dọn hàng chục GB Scratch Disk &amp; Media Cache, di chuyển kho CC Libraries / AI ModelZoo khỏi ổ C: không mất 1 file nào, mở khóa &amp; dọn Previews Lightroom Classic chỉ với 1 chạm." />
+  <meta property="og:image" content="https://hoangdiep99.github.io/adobe-speed-cleaner/logo.png" />
+
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="Adobe Speed Cleaner Pro v2.0 — Tối Ưu Mượt Mà Bộ Adobe Cho Windows" />
+  <meta name="twitter:description" content="Tiện ích Native C# WPF ~208 KB giúp dọn Cache, chuyển ổ Junction mklink /J, tối ưu Lightroom &amp; bật Studio Turbo Mode." />
+  <meta name="twitter:image" content="https://hoangdiep99.github.io/adobe-speed-cleaner/logo.png" />
+
+  <link rel="icon" type="image/x-icon" href="./favicon.ico" />
+  <link rel="icon" type="image/png" href="./logo.png" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --bg-body: #090f1d;
+      --bg-surface: #111827;
+      --bg-card: #151f32;
+      --bg-card-hover: #1b2840;
+      --border: rgba(148, 163, 184, 0.16);
+      --border-strong: rgba(148, 163, 184, 0.3);
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --text-soft: #cbd5e1;
+      --accent: #2563eb;
+      --accent-light: #3b82f6;
+      --accent-glow: rgba(37, 99, 235, 0.38);
+      --emerald: #10b981;
+      --emerald-bg: rgba(16, 185, 129, 0.13);
+      --purple: #8b5cf6;
+      --purple-bg: rgba(139, 92, 246, 0.15);
+      --amber: #f59e0b;
+      --amber-bg: rgba(245, 158, 11, 0.13);
+      --radius: 16px;
+      --max-w: 1140px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: var(--bg-body);
+      color: var(--text-main);
+      line-height: 1.6;
+      overflow-x: hidden;
+      background-image:
+        radial-gradient(ellipse 80% 50% at 50% -15%, rgba(37, 99, 235, 0.25), transparent),
+        radial-gradient(circle at 85% 20%, rgba(16, 185, 129, 0.09), transparent 42%),
+        radial-gradient(circle at 12% 45%, rgba(139, 92, 246, 0.08), transparent 38%);
+    }
+
+    a { color: inherit; text-decoration: none; }
+    code, .mono { font-family: 'JetBrains Mono', Consolas, monospace; }
+
+    .container {
+      width: 100%;
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 0 20px;
+    }
+
+    /* Navbar */
+    .navbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: rgba(9, 15, 29, 0.84);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .navbar-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 68px;
+      gap: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-weight: 800;
+      font-size: 1.08rem;
+      letter-spacing: -0.02em;
+    }
+
+    .brand img {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      box-shadow: 0 4px 14px rgba(37, 99, 235, 0.4);
+    }
+
+    .brand-tag {
+      font-size: 0.7rem;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: rgba(37, 99, 235, 0.2);
+      border: 1px solid rgba(59, 130, 246, 0.4);
+      color: #93c5fd;
+      font-weight: 700;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      font-size: 0.91rem;
+      color: var(--text-soft);
+      font-weight: 500;
+    }
+
+    .nav-links a:hover { color: #ffffff; }
+    .nav-actions { display: flex; align-items: center; gap: 10px; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px 18px;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 0.94rem;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: all 0.2s ease;
+      font-family: inherit;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #2563eb, #1d4ed8);
+      color: #fff;
+      box-shadow: 0 8px 24px -4px var(--accent-glow);
+    }
+    .btn-primary:hover {
+      background: linear-gradient(135deg, #3b82f6, #2563eb);
+      transform: translateY(-1px);
+    }
+
+    .btn-emerald {
+      background: linear-gradient(135deg, #059669, #047857);
+      color: #fff;
+      box-shadow: 0 8px 24px -4px rgba(16, 185, 129, 0.38);
+    }
+    .btn-emerald:hover {
+      background: linear-gradient(135deg, #10b981, #059669);
+      transform: translateY(-1px);
+    }
+
+    .btn-outline {
+      background: rgba(255, 255, 255, 0.04);
+      border-color: var(--border-strong);
+      color: var(--text-main);
+    }
+    .btn-outline:hover {
+      background: rgba(255, 255, 255, 0.09);
+      border-color: rgba(255, 255, 255, 0.38);
+    }
+
+    .btn-sm { padding: 7px 13px; font-size: 0.85rem; border-radius: 8px; }
+    .btn-lg { padding: 14px 24px; font-size: 1rem; border-radius: 12px; }
+
+    /* Hero */
+    .hero { padding: 62px 0 42px; text-align: center; }
+
+    .hero-badges {
+      display: inline-flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      margin-bottom: 22px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 13px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-soft);
+    }
+    .pill-blue { background: rgba(37, 99, 235, 0.16); border-color: rgba(59, 130, 246, 0.38); color: #93c5fd; }
+    .pill-emerald { background: var(--emerald-bg); border-color: rgba(16, 185, 129, 0.38); color: #6ee7b7; }
+    .pill-purple { background: var(--purple-bg); border-color: rgba(139, 92, 246, 0.4); color: #c4b5fd; }
+
+    .hero h1 {
+      font-size: clamp(2.1rem, 4.4vw, 3.35rem);
+      font-weight: 800;
+      line-height: 1.15;
+      letter-spacing: -0.03em;
+      max-width: 900px;
+      margin: 0 auto 18px;
+      background: linear-gradient(180deg, #ffffff 0%, #cbd5e1 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .hero-sub {
+      font-size: clamp(1rem, 1.45vw, 1.15rem);
+      color: var(--text-muted);
+      max-width: 770px;
+      margin: 0 auto 30px;
+    }
+    .hero-sub strong { color: var(--text-main); font-weight: 600; }
+
+    .hero-cta {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 12px;
+      margin-bottom: 22px;
+    }
+
+    .hero-meta {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 20px;
+      font-size: 0.86rem;
+      color: var(--text-muted);
+    }
+
+    .share-bar {
+      margin: 26px auto 0;
+      max-width: 660px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 8px 10px 8px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .share-url {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.84rem;
+      color: #93c5fd;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* Interactive Dark WPF App Mockup */
+    .preview-section { padding: 18px 0 60px; }
+
+    .wpf-window {
+      background: #0b1120;
+      border: 1px solid rgba(59, 130, 246, 0.32);
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 32px 80px -15px rgba(0, 0, 0, 0.85), 0 0 40px -10px rgba(37, 99, 235, 0.25);
+      max-width: 1020px;
+      margin: 0 auto;
+    }
+
+    .wpf-titlebar {
+      background: #111827;
+      padding: 9px 15px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid #1e293b;
+      font-size: 0.8rem;
+      color: #cbd5e1;
+      font-weight: 600;
+    }
+    .wpf-titlebar-left { display: flex; align-items: center; gap: 8px; }
+    .wpf-titlebar-left img { width: 17px; height: 17px; border-radius: 4px; }
+
+    .wpf-body { padding: 16px 18px; }
+
+    .wpf-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+
+    .wpf-kpis {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .wpf-kpi {
+      background: #151f32;
+      border: 1px solid #26354d;
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .wpf-kpi .k { font-size: 0.68rem; font-weight: 700; color: #94a3b8; text-transform: uppercase; }
+    .wpf-kpi .v { font-size: 1.32rem; font-weight: 800; margin: 3px 0 2px; }
+    .wpf-kpi .s { font-size: 0.74rem; color: #34d399; }
+
+    .wpf-tabs {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      border-bottom: 1px solid #26354d;
+      margin-bottom: 12px;
+    }
+
+    .wpf-tab-btn {
+      background: #0f172a;
+      color: #94a3b8;
+      border: 1px solid #26354d;
+      border-bottom: none;
+      border-radius: 8px 8px 0 0;
+      padding: 9px 14px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
+      transition: all 0.15s;
+    }
+    .wpf-tab-btn:hover { color: #f8fafc; background: #172135; }
+    .wpf-tab-btn.active {
+      background: #1e293b;
+      color: #ffffff;
+      border-color: #3b82f6;
+    }
+
+    .wpf-panel { display: none; min-height: 315px; }
+    .wpf-panel.active { display: block; animation: fadeIn 0.2s ease; }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .wpf-bar-card {
+      background: #151f32;
+      border: 1px solid #26354d;
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+    }
+
+    .wpf-bar-track {
+      display: flex;
+      height: 8px;
+      border-radius: 4px;
+      overflow: hidden;
+      background: #090f1d;
+      margin-top: 7px;
+    }
+
+    .wpf-row {
+      background: #172135;
+      border: 1px solid #26354d;
+      border-radius: 8px;
+      padding: 10px 13px;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .wpf-row-title { font-size: 0.86rem; font-weight: 700; color: #f1f5f9; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .wpf-row-desc { font-size: 0.76rem; color: #94a3b8; margin-top: 2px; }
+    .wpf-badge { font-size: 0.65rem; font-weight: 800; padding: 2px 7px; border-radius: 4px; }
+    .b-green { background: #064e3b; color: #34d399; }
+    .b-blue { background: #1e3a8a; color: #93c5fd; }
+    .b-amber { background: #3f2e18; color: #fbbf24; }
+    .b-purple { background: #3b1d6e; color: #d8b4fe; }
+
+    .wpf-size { text-align: right; min-width: 90px; }
+    .wpf-size strong { display: block; font-size: 0.92rem; }
+    .wpf-size span { font-size: 0.7rem; color: #64748b; }
+
+    .wpf-footer {
+      margin-top: 12px;
+      padding-top: 11px;
+      border-top: 1px solid #1e293b;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    /* Sections */
+    section { padding: 56px 0; }
+    .sec-head { text-align: center; max-width: 740px; margin: 0 auto 42px; }
+    .sec-kicker {
+      display: inline-block;
+      font-size: 0.8rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #60a5fa;
+      margin-bottom: 8px;
+    }
+    .sec-head h2 { font-size: clamp(1.65rem, 3vw, 2.25rem); font-weight: 800; letter-spacing: -0.025em; margin-bottom: 12px; }
+    .sec-head p { color: var(--text-muted); font-size: 1rem; }
+
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+      transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+    }
+    .card:hover {
+      transform: translateY(-2px);
+      border-color: var(--border-strong);
+      background: var(--bg-card-hover);
+    }
+
+    .card-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 11px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.35rem;
+      margin-bottom: 16px;
+      background: rgba(37, 99, 235, 0.14);
+      border: 1px solid rgba(59, 130, 246, 0.28);
+    }
+    .card-icon.emerald { background: var(--emerald-bg); border-color: rgba(16, 185, 129, 0.32); }
+    .card-icon.purple { background: var(--purple-bg); border-color: rgba(139, 92, 246, 0.35); }
+    .card-icon.amber { background: var(--amber-bg); border-color: rgba(245, 158, 11, 0.32); }
+
+    .card h3 { font-size: 1.08rem; font-weight: 700; margin-bottom: 8px; color: #ffffff; }
+    .card p { font-size: 0.91rem; color: var(--text-muted); line-height: 1.62; }
+
+    /* Spotlight Junction + SSD */
+    .spotlight {
+      background: linear-gradient(145deg, rgba(37, 99, 235, 0.13), rgba(21, 31, 50, 0.96) 58%);
+      border: 1px solid rgba(59, 130, 246, 0.32);
+      border-radius: 20px;
+      padding: 36px;
+    }
+    .spotlight-grid {
+      display: grid;
+      grid-template-columns: 1.05fr 1.25fr;
+      gap: 32px;
+      align-items: center;
+    }
+    .layer-list { display: grid; gap: 10px; }
+    .layer-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      background: rgba(11, 17, 32, 0.68);
+      border: 1px solid var(--border);
+      padding: 12px 14px;
+      border-radius: 12px;
+      font-size: 0.9rem;
+    }
+    .layer-num {
+      flex-shrink: 0;
+      width: 25px;
+      height: 25px;
+      border-radius: 7px;
+      background: rgba(16, 185, 129, 0.2);
+      color: #6ee7b7;
+      font-weight: 800;
+      font-size: 0.78rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: 2px;
+    }
+    .layer-item strong { color: #ffffff; display: block; margin-bottom: 2px; }
+    .layer-item span { color: var(--text-muted); font-size: 0.84rem; }
+
+    /* Download Section */
+    .dl-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 28px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 20px;
+      position: relative;
+    }
+    .dl-card.featured {
+      border-color: rgba(16, 185, 129, 0.48);
+      background: linear-gradient(160deg, rgba(16, 185, 129, 0.09), var(--bg-card) 60%);
+    }
+    .dl-badge {
+      position: absolute;
+      top: -12px;
+      right: 22px;
+      background: #059669;
+      color: #fff;
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 4px 12px;
+      border-radius: 999px;
+      box-shadow: 0 4px 12px rgba(5, 150, 105, 0.4);
+    }
+    .dl-specs { list-style: none; display: grid; gap: 8px; font-size: 0.9rem; color: var(--text-soft); }
+    .dl-specs li { display: flex; align-items: center; gap: 8px; }
+    .dl-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+
+    .stat-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-top: 24px; }
+    .stat-box { background: var(--bg-surface); border: 1px solid var(--border); border-radius: 14px; padding: 18px; text-align: center; }
+    .stat-val { font-size: 1.65rem; font-weight: 800; color: #ffffff; margin-bottom: 4px; }
+    .stat-label { font-size: 0.82rem; color: var(--text-muted); }
+
+    /* Guide & FAQ */
+    .steps-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+    .step-card { background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 24px; }
+    .step-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: var(--accent);
+      color: #fff;
+      font-weight: 800;
+      margin-bottom: 14px;
+    }
+
+    .faq-list { max-width: 840px; margin: 0 auto; display: grid; gap: 12px; }
+    details { background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; padding: 16px 20px; }
+    summary {
+      font-weight: 600;
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    summary::-webkit-details-marker { display: none; }
+    summary::after { content: '+'; font-size: 1.25rem; color: var(--text-muted); }
+    details[open] summary::after { content: '−'; }
+    details p {
+      margin-top: 12px;
+      font-size: 0.92rem;
+      color: var(--text-muted);
+      line-height: 1.65;
+      border-top: 1px solid var(--border);
+      padding-top: 12px;
+    }
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 36px 0;
+      margin-top: 32px;
+      color: var(--text-muted);
+      font-size: 0.88rem;
+    }
+    .footer-inner { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; }
+
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: #059669;
+      color: #fff;
+      padding: 12px 18px;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 0.9rem;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+      opacity: 0;
+      transform: translateY(12px);
+      pointer-events: none;
+      transition: all 0.25s ease;
+      z-index: 999;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    @media (max-width: 920px) {
+      .nav-links { display: none; }
+      .wpf-kpis, .grid-3, .steps-grid, .spotlight-grid, .grid-2 { grid-template-columns: 1fr; }
+      .stat-row { grid-template-columns: repeat(2, 1fr); }
+      .wpf-row { flex-direction: column; align-items: flex-start; }
+      .wpf-size { text-align: left; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Navbar -->
+  <header class="navbar">
+    <div class="container navbar-inner">
+      <a href="#" class="brand">
+        <img src="./logo.png" alt="Adobe Speed Cleaner Logo" />
+        <span>Adobe Speed Cleaner</span>
+        <span class="brand-tag">PRO v2.0</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#preview">Giao diện 4 Tab</a>
+        <a href="#junction">Chuyển ổ Junction</a>
+        <a href="#features">Tính năng</a>
+        <a href="#download">Tải xuống</a>
+        <a href="#guide">Hướng dẫn &amp; FAQ</a>
+      </nav>
+      <div class="nav-actions">
+        <button class="btn btn-outline btn-sm" onclick="copyShareLink()">🔗 Copy link</button>
+        <a href="#download" class="btn btn-primary btn-sm">⬇️ Tải về</a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Hero Section -->
+  <section class="hero">
+    <div class="container">
+      <div class="hero-badges">
+        <span class="pill pill-blue" id="badge-version">🏷️ Phiên bản v2.0.0 • Mới nhất</span>
+        <span class="pill pill-emerald">🛡️ 100% Native C# WPF (~208 KB) • Sạch Antivirus</span>
+        <span class="pill pill-purple">🚀 Tích hợp Studio Turbo Mode &amp; Lightroom Optimizer</span>
+      </div>
+
+      <h1>Dọn Sạch Cache, Chuyển Ổ Đa Thư Mục &amp; Tăng Tốc Bộ Adobe Mượt Như Mới</h1>
+
+      <p class="hero-sub">
+        Tiện ích Tiếng Việt mã nguồn mở miễn phí dành cho nhiếp ảnh gia, retoucher &amp; video editor.
+        Quét đa luồng thu hồi hàng chục GB <strong>Scratch Disk, Media Cache, CCX Home Screen</strong>,
+        di chuyển kho <strong>Creative Cloud Libraries &amp; AI ModelZoo</strong> khỏi ổ <code>C:</code> bằng liên kết ẩn <code>mklink /J</code>
+        <strong>không mất một tệp Preset, Action hay dữ liệu nào</strong>.
+      </p>
+
+      <div class="hero-cta">
+        <a href="https://github.com/hoangdiep99/adobe-speed-cleaner/releases/latest/download/AdobeSpeedCleaner.exe" class="btn btn-emerald btn-lg">
+          ⬇️ Tải AdobeSpeedCleaner.exe <span style="opacity:.85;font-weight:500" id="hero-clean-size">(~208 KB)</span>
+        </a>
+        <a href="https://github.com/hoangdiep99/adobe-speed-cleaner" target="_blank" rel="noopener" class="btn btn-outline btn-lg">
+          💻 Xem Mã nguồn GitHub
+        </a>
+      </div>
+
+      <div class="hero-meta">
+        <span>✅ Mở tức thì &lt; 0.2s không cần cài đặt</span>
+        <span>✅ Tự nhận diện ổ NVMe SSD vs HDD Cơ</span>
+        <span>✅ Bảo vệ 100% Preset, Action, AI &amp; Bản quyền</span>
+        <span id="hero-total-dl">📥 Sẵn sàng tải về miễn phí</span>
+      </div>
+
+      <div class="share-bar">
+        <span class="share-url">https://hoangdiep99.github.io/adobe-speed-cleaner/</span>
+        <button class="btn btn-primary btn-sm" onclick="copyShareLink()">📋 Sao chép link chia sẻ</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Interactive Dark Studio App Preview -->
+  <section class="preview-section" id="preview">
+    <div class="container">
+      <div class="wpf-window">
+        <div class="wpf-titlebar">
+          <div class="wpf-titlebar-left">
+            <img src="./logo.png" alt="" />
+            <span>Adobe Speed Cleaner Pro v2.0 — Dọn Cache, Chuyển Ổ Junction, Lightroom &amp; Chẩn Đoán Máy</span>
+          </div>
+          <div style="display:flex;gap:10px;color:#64748b;"><span>—</span><span>▢</span><span>✕</span></div>
+        </div>
+
+        <div class="wpf-body">
+          <div class="wpf-header">
+            <div style="display:flex;align-items:center;gap:11px;">
+              <div style="width:38px;height:38px;border-radius:10px;background:#2563eb;display:flex;align-items:center;justify-content:center;font-size:19px;">⚡</div>
+              <div>
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <strong style="font-size:1.05rem;">Adobe Speed Cleaner</strong>
+                  <span style="font-size:0.66rem;background:#1e3a8a;border:1px solid #3b82f6;color:#93c5fd;padding:1px 6px;border-radius:4px;font-weight:700;">PRO STUDIO v2.0</span>
+                </div>
+                <div style="font-size:0.74rem;color:#94a3b8;">Dọn Cache siêu tốc • Chuyển ổ đa thư mục (Junction) • Tối ưu Lightroom Catalog • Chẩn đoán phần cứng SSD/GPU</div>
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;">
+              <span style="background:#7c3aed;color:#fff;padding:6px 12px;border-radius:7px;font-size:0.78rem;font-weight:600;">🚀 Studio Turbo Mode</span>
+              <span style="background:#1e293b;border:1px solid #334155;color:#e2e8f0;padding:6px 12px;border-radius:7px;font-size:0.78rem;font-weight:600;">⚡ Giải phóng RAM ngầm</span>
+            </div>
+          </div>
+
+          <div class="wpf-kpis">
+            <div class="wpf-kpi">
+              <div class="k">DUNG LƯỢNG RÁC ĐÃ CHỌN</div>
+              <div class="v" style="color:#38bdf8;">4.70 GB</div>
+              <div class="s" style="color:#94a3b8;">2,355 tệp tạm trong 6 nhóm được tích chọn</div>
+            </div>
+            <div class="wpf-kpi">
+              <div class="k">Ổ HỆ THỐNG &amp; GỢI Ý SCRATCH DISK SSD</div>
+              <div class="v" style="color:#f8fafc;">Ổ C: [NVMe SSD] trống 41.7 GB</div>
+              <div class="s">✔ Giữ Scratch Disk tại C:/D: [SSD] (Tránh ổ HDD cơ)</div>
+            </div>
+            <div class="wpf-kpi">
+              <div class="k">TIẾN TRÌNH NGẦM ADOBE</div>
+              <div class="v" style="color:#fbbf24;">384.5 MB RAM</div>
+              <div class="s" style="color:#94a3b8;">7 tiến trình ngầm Adobe có thể đóng gọn</div>
+            </div>
+          </div>
+
+          <!-- Clickable Tabs -->
+          <div class="wpf-tabs">
+            <button class="wpf-tab-btn active" onclick="switchMockTab(this, 'mtab1')">🧹 1. Dọn Cache &amp; Rác Tạm</button>
+            <button class="wpf-tab-btn" onclick="switchMockTab(this, 'mtab2')">📦 2. Chuyển Ổ Đa Thư Mục (Junction)</button>
+            <button class="wpf-tab-btn" onclick="switchMockTab(this, 'mtab3')">📸 3. Tối Ưu Lightroom Classic</button>
+            <button class="wpf-tab-btn" onclick="switchMockTab(this, 'mtab4')">🩺 4. Chẩn Đoán Máy, Turbo &amp; Tự Động Dọn</button>
+          </div>
+
+          <!-- Tab 1 Mock -->
+          <div id="mtab1" class="wpf-panel active">
+            <div class="wpf-bar-card">
+              <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:0.72rem;font-weight:700;">
+                <span style="color:#94a3b8;">📊 BIỂU ĐỒ DUNG LƯỢNG DỮ LIỆU ADOBE</span>
+                <div style="display:flex;gap:14px;flex-wrap:wrap;">
+                  <span style="color:#38bdf8;">● Cache &amp; Rác tạm: 4.70 GB</span>
+                  <span style="color:#c084fc;">● Đang ở ổ C (Chuyển ổ được): 13.78 GB</span>
+                  <span style="color:#34d399;">● Đã dời sang ổ phụ: 0 MB</span>
+                </div>
+              </div>
+              <div class="wpf-bar-track">
+                <div style="width:26%;background:#38bdf8;"></div>
+                <div style="width:71%;background:#a855f7;"></div>
+                <div style="width:3%;background:#10b981;"></div>
+              </div>
+            </div>
+
+            <div class="wpf-row">
+              <div>
+                <div class="wpf-row-title">☑ File tạm Scratch Disk bị kẹt (Photoshop / Illustrator / Camera Raw) <span class="wpf-badge b-green">AN TOÀN • HIỆU QUẢ CAO</span></div>
+                <div class="wpf-row-desc">Dọn sạch các tệp Photoshop Temp*, ai temp*, cr_sdk_*.tmp dung lượng hàng GB còn sót lại. Tự động bỏ qua tệp đang mở.</div>
+              </div>
+              <div class="wpf-size"><strong style="color:#f97316;">3.93 GB</strong><span>3 tệp</span></div>
+            </div>
+
+            <div class="wpf-row">
+              <div>
+                <div class="wpf-row-title">☑ Cache Màn hình Chào &amp; Khám phá (CCX Welcome / Home Screen) <span class="wpf-badge b-blue">MỞ APP NHANH HƠN</span></div>
+                <div class="wpf-row-desc">Dọn hàng trăm MB video hướng dẫn (learn), banner khám phá (discover_panel) làm Photoshop khởi động màn hình Home quay vòng.</div>
+              </div>
+              <div class="wpf-size"><strong style="color:#facc15;">616.0 MB</strong><span>2,023 tệp</span></div>
+            </div>
+
+            <div class="wpf-row">
+              <div>
+                <div class="wpf-row-title">☑ Bộ nhớ đệm Camera Raw &amp; Lightroom Cache + Font / CEP Cache <span class="wpf-badge b-green">GIỮ NGUYÊN PRESET &amp; AI</span></div>
+                <div class="wpf-row-desc">Làm mới Cache2, CT Font Cache, cep_cache &amp; Temp\Adobe — bảo vệ tuyệt đối 100% Preset màu (Settings) và AI ModelZoo.</div>
+              </div>
+              <div class="wpf-size"><strong style="color:#facc15;">167.2 MB</strong><span>324 tệp</span></div>
+            </div>
+          </div>
+
+          <!-- Tab 2 Mock -->
+          <div id="mtab2" class="wpf-panel">
+            <div class="wpf-bar-card" style="border-color:#2563eb;background:#16233b;">
+              <div style="font-size:0.83rem;font-weight:700;margin-bottom:4px;">📦 Ổ đĩa đích: <span style="color:#6ee7b7;">⚡ Ổ D: [SSD - Lexar E6] — Trống 41.8 GB</span> / <span style="color:#93c5fd;">💾 Ổ E: [HDD Cơ - Seagate] — Trống 93.2 GB</span></div>
+              <div style="font-size:0.74rem;color:#94a3b8;">Sao chép nguyên vẹn 1:1, đối chiếu khớp 100% số tệp &amp; dung lượng rồi mới gắn liên kết ẩn Windows Junction (mklink /J) và giải phóng ổ C:.</div>
+            </div>
+            <div class="wpf-row">
+              <div>
+                <div class="wpf-row-title">1. Kho tư liệu Creative Cloud Libraries (Ảnh ghép, Phông nền, Màu...) <span class="wpf-badge b-green">✔ ĐÃ CHUYỂN KHỎI Ổ C:</span></div>
+                <div class="wpf-row-desc" style="color:#38bdf8;">🔗 Liên kết Junction đang trỏ tới: E:\Adobe_Relocated\Adobe_CC_Libraries</div>
+              </div>
+              <div class="wpf-size"><strong style="color:#34d399;">12.60 GB</strong><span>2,557 tệp</span></div>
+            </div>
+            <div class="wpf-row">
+              <div>
+                <div class="wpf-row-title">2. Bộ AI Masking &amp; Denoise của Camera Raw (ModelZoo) <span class="wpf-badge b-amber">NÊN CHUYỂN SANG SSD PHỤ</span></div>
+                <div class="wpf-row-desc">Mô hình AI tách chủ thể, bầu trời, khử nhiễu RAW trên ổ C:. Chuyển sang ổ D: [SSD] giữ nguyên 100% tốc độ xử lý AI.</div>
+              </div>
+              <div class="wpf-size"><strong style="color:#facc15;">421.9 MB</strong><span>📦 Chuyển ổ</span></div>
+            </div>
+            <div class="wpf-row">
+              <div>
+                <div class="wpf-row-title">3. Dữ liệu mở rộng UXP PluginsStorage &amp; Motion Graphics (.mogrt) <span class="wpf-badge b-amber">ĐANG Ở Ổ C:</span></div>
+                <div class="wpf-row-desc">Giải phóng dung lượng dữ liệu cục bộ của các Panel Retouch / AI Photoshop và gói hiệu ứng Premiere Pro / After Effects.</div>
+              </div>
+              <div class="wpf-size"><strong style="color:#facc15;">756.4 MB</strong><span>📦 Chuyển ổ</span></div>
+            </div>
+          </div>
+
+          <!-- Tab 3 Mock -->
+          <div id="mtab3" class="wpf-panel">
+            <div class="wpf-row">
+              <div>
+                <div class="wpf-row-title">📸 Lightroom Catalog <span class="wpf-badge b-green">✔ KHÔNG KẸT KHÓA</span> <span class="wpf-badge b-blue">Catalog: 16.3 MB</span></div>
+                <div class="wpf-row-desc">C:\Users\Studio\Pictures\Lightroom\Lightroom Catalog.lrcat • Giữ nguyên 100% thông số màu (.lrcat) &amp; AI Mask (.lrcat-data)</div>
+              </div>
+              <div class="wpf-size"><strong style="color:#38bdf8;">587.0 MB</strong><span>🧹 Dọn Previews</span></div>
+            </div>
+            <div class="wpf-row">
+              <div>
+                <div class="wpf-row-title">📸 Wedding_Job_Thang11 <span class="wpf-badge b-purple">🔒 ĐANG KẸT FILE .LOCK</span> <span class="wpf-badge b-blue">8 bản Backup cũ</span></div>
+                <div class="wpf-row-desc">Gỡ lỗi "Catalog cannot be opened" sau khi mất điện 1 chạm + Tỉa gọn bản sao lưu cũ chỉ giữ lại 3 bản mới nhất.</div>
+              </div>
+              <div class="wpf-size"><strong style="color:#f97316;">18.40 GB</strong><span>🔓 Mở khóa .lock</span></div>
+            </div>
+          </div>
+
+          <!-- Tab 4 Mock -->
+          <div id="mtab4" class="wpf-panel">
+            <div class="wpf-row">
+              <div>
+                <div class="wpf-row-title">🎮 Card Đồ Họa (GPU Acceleration) &amp; Driver <span class="wpf-badge b-green">✔ GPU RỜI MẠNH MẼ</span></div>
+                <div class="wpf-row-desc">NVIDIA GeForce RTX 3060 • Driver NVIDIA 616.92. Khuyên dùng NVIDIA Studio Driver &amp; bật GPU CUDA.</div>
+              </div>
+            </div>
+            <div class="wpf-row">
+              <div>
+                <div class="wpf-row-title">💿 Phân Tích Kiến Trúc Ổ Cứng (NVMe SSD vs HDD Cơ) <span class="wpf-badge b-green">✔ ĐÃ NHẬN DIỆN SSD / HDD</span></div>
+                <div class="wpf-row-desc">Ổ SSD: C: [NVMe SSD], D: [SSD]. ⚠ Phát hiện E:, F:, G:, H: là [HDD Cơ] — Tuyệt đối không đặt Scratch Disk vào ổ cơ!</div>
+              </div>
+            </div>
+            <div class="wpf-row">
+              <div>
+                <div class="wpf-row-title">⏰ Tự Dọn Ngầm Chủ Nhật Hàng Tuần &amp; Reset Preferences Có Backup .ZIP <span class="wpf-badge b-blue">CHẠY ẨN 100%</span></div>
+                <div class="wpf-row-desc">Tự động hoãn nếu phát hiện đang mở Photoshop/Lightroom. Reset Preferences giữ nguyên 100% Action, Brush, Preset &amp; Phím tắt!</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="wpf-footer">
+            <span style="font-size:0.78rem;color:#94a3b8;">Quét toàn diện hoàn tất trong 0.24s! Rác an toàn: 4.70 GB | Thư mục nặng ổ C có thể chuyển ổ: 13.78 GB.</span>
+            <span style="background:#059669;color:#fff;padding:7px 15px;border-radius:7px;font-size:0.8rem;font-weight:700;">🚀 DỌN SẠCH NGAY (4.70 GB)</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Spotlight: Junction + NVMe vs HDD -->
+  <section id="junction">
+    <div class="container">
+      <div class="spotlight">
+        <div class="spotlight-grid">
+          <div>
+            <span class="pill pill-emerald" style="margin-bottom:14px;">⚡ CÔNG NGHỆ CHUYỂN Ổ AN TOÀN 4 LỚP</span>
+            <h2 style="font-size:clamp(1.6rem,2.8vw,2.15rem);font-weight:800;line-height:1.2;margin-bottom:14px;">
+              Giải phóng 10–30 GB ổ C: mà Photoshop vẫn nhận đủ 100% kho tư liệu!
+            </h2>
+            <p style="color:var(--text-soft);margin-bottom:16px;font-size:.96rem;">
+              Adobe mặc định khóa cứng đường dẫn của <strong>Creative Cloud Libraries</strong>, <strong>Camera Raw AI ModelZoo</strong>, <strong>UXP PluginsStorage</strong> và <strong>MOGRT Templates</strong> trong <code>AppData\Roaming</code> trên ổ <code>C:</code>. Nếu xóa tay, bạn sẽ mất kho phông nền/tư liệu hoặc phải chờ tải lại hàng chục GB.
+            </p>
+            <p style="color:var(--text-muted);font-size:.92rem;margin-bottom:22px;">
+              Bảng <strong>Chuyển Ổ Đa Thư Mục</strong> sử dụng liên kết tầng tệp tin <code>Windows Junction (mklink /J)</code> kèm quy trình đối chiếu toàn vẹn 4 bước — <strong>0% rủi ro mất file</strong>.
+            </p>
+            <a href="#download" class="btn btn-primary">⬇️ Tải bản Pro v2.0 ngay</a>
+          </div>
+
+          <div class="layer-list">
+            <div class="layer-item">
+              <div class="layer-num">1</div>
+              <div>
+                <strong>Kiểm tra khóa tệp tức thì (1ms Pre-flight Lock Check)</strong>
+                <span>Tự đóng tiến trình sync ngầm (<code>CCLibrary</code>, <code>CoreSync</code>) và kiểm tra khóa thư mục trước khi chép dữ liệu.</span>
+              </div>
+            </div>
+            <div class="layer-item">
+              <div class="layer-num">2</div>
+              <div>
+                <strong>Phân biệt thông minh ổ [NVMe SSD] / [SSD] và [HDD Cơ]</strong>
+                <span>Đọc thẳng phần cứng vật lý <code>MSFT_PhysicalDisk</code> để gợi ý chuyển AI ModelZoo/Plugin sang SSD phụ và cảnh báo nếu đặt nhầm Scratch Disk vào HDD cơ.</span>
+              </div>
+            </div>
+            <div class="layer-item">
+              <div class="layer-num">3</div>
+              <div>
+                <strong>Sao chép 1:1 &amp; Đối chiếu khớp 100% số lượng tệp + Byte</strong>
+                <span>Chỉ khi thư mục đích trên ổ phụ khớp tuyệt đối từng byte với bản gốc, công cụ mới kích hoạt gắn liên kết ẩn <code>mklink /J</code>.</span>
+              </div>
+            </div>
+            <div class="layer-item">
+              <div class="layer-num">4</div>
+              <div>
+                <strong>Tự động hoàn trả tức thì nếu lỗi &amp; Hỗ trợ Hoàn tác 1 chạm</strong>
+                <span>Có sẵn nút <strong>↩ Hoàn tác về C:</strong> bất cứ lúc nào để gom dữ liệu quay lại thư mục mặc định ban đầu.</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6 Core Features -->
+  <section id="features">
+    <div class="container">
+      <div class="sec-head">
+        <span class="sec-kicker">THIẾT KẾ DÀNH RIÊNG CHO STUDIO</span>
+        <h2>6 Mô-đun Tối Ưu Trong Một Tệp 208 KB Duy Nhất</h2>
+        <p>Biên dịch trực tiếp bằng trình biên dịch gốc Native C# .NET của Windows — siêu nhẹ, siêu nhanh và minh bạch tuyệt đối.</p>
+      </div>
+
+      <div class="grid-3">
+        <div class="card">
+          <div class="card-icon">🧹</div>
+          <h3>1. Dọn 7 Nhóm Cache Đa Luồng</h3>
+          <p>Quét &amp; xóa sạch <code>Photoshop Temp*</code> bị kẹt, Media Cache Premiere/AE, Camera Raw Cache2, <code>CCX Welcome</code> Home Screen và Font Cache bằng lệnh xóa nhánh NTFS siêu tốc.</p>
+        </div>
+        <div class="card">
+          <div class="card-icon emerald">📦</div>
+          <h3>2. Chuyển Ổ Đa Thư Mục (Junction)</h3>
+          <p>Dời <code>Creative Cloud Libraries</code>, <code>Camera Raw ModelZoo</code>, <code>UXP PluginsStorage</code> và <code>Motion Graphics Templates</code> sang ổ đĩa phụ không mất 1 file nào.</p>
+        </div>
+        <div class="card">
+          <div class="card-icon purple">📸</div>
+          <h3>3. Tối Ưu Lightroom Classic</h3>
+          <p>Tự động tìm các Catalog <code>.lrcat</code>, gỡ lỗi kẹt khóa <code>.lrcat.lock</code> sau khi mất điện, dọn <code>Previews.lrdata</code> của job cũ và tỉa gọn bản Backup cũ.</p>
+        </div>
+        <div class="card">
+          <div class="card-icon amber">🩺</div>
+          <h3>4. Chẩn Đoán Điểm Nghẽn Máy</h3>
+          <p>Kiểm tra phiên bản GPU NVIDIA Driver, lập bản đồ ổ cứng <code>NVMe SSD</code> vs <code>HDD Cơ</code> và kiểm tra cấu hình <code>Windows Pagefile</code> (RAM ảo) chống văng app.</p>
+        </div>
+        <div class="card">
+          <div class="card-icon purple">🚀</div>
+          <h3>5. Chế Độ Studio Turbo Mode</h3>
+          <p>1 chạm trước ca làm việc nặng: đóng gọn tiến trình Adobe chạy ngầm ngốn RAM, dọn nhanh <code>Temp\Adobe</code>, bật xung nhịp CPU <code>High Performance</code> và tạm dừng Services nền.</p>
+        </div>
+        <div class="card">
+          <div class="card-icon emerald">🔄</div>
+          <h3>6. Reset Mượt &amp; Tự Dọn Hàng Tuần</h3>
+          <p>Reset Preferences tự động nén sao lưu <code>.ZIP</code> trước (<strong>giữ nguyên 100% Action, Brush, Preset &amp; Phím tắt</strong>), kèm lịch tự dọn ẩn Chủ Nhật hàng tuần khi máy rảnh.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Download Section -->
+  <section id="download">
+    <div class="container">
+      <div class="sec-head">
+        <span class="sec-kicker">TẢI XUỐNG TRỰC TIẾP TỪ GITHUB RELEASES</span>
+        <h2>Tải Về Miễn Phí &amp; Chạy Ngay</h2>
+        <p>Không cần cài đặt (Portable), không đòi quyền UAC Admin phiền phức khi mở hằng ngày, mã nguồn mở 100%.</p>
+      </div>
+
+      <div class="grid-2">
+        <div class="dl-card featured">
+          <div class="dl-badge">⭐ KHUYÊN DÙNG</div>
+          <div>
+            <h3 style="font-size:1.28rem;margin-bottom:6px;">⚡ AdobeSpeedCleaner.exe (Bản Giao Diện Pro v2.0)</h3>
+            <p style="color:var(--text-muted);font-size:.92rem;margin-bottom:18px;">
+              Giao diện đồ họa WPF Dark Studio Tiếng Việt đầy đủ 4 Tab. Biên dịch thuần bằng <strong>Native C# .NET Framework (<code>csc.exe</code>)</strong>.
+            </p>
+            <ul class="dl-specs">
+              <li>✅ Mở lên trong 0.15 giây, không cần cài đặt thêm bất kỳ runtime nào</li>
+              <li>✅ Chỉ số Entropy thấp, sạch cảnh báo Windows Defender &amp; các hãng Antivirus</li>
+              <li>✅ Đầy đủ Dọn Cache, Chuyển ổ Junction, Lightroom, Health Check &amp; Turbo Mode</li>
+              <li>✅ Tương thích hoàn hảo Windows 10 &amp; Windows 11 (64-bit)</li>
+            </ul>
+          </div>
+          <div class="dl-footer">
+            <div style="font-size:.84rem;color:var(--text-muted);">
+              Kích thước: <strong id="gui-size" style="color:#fff">~208 KB</strong> • Lượt tải: <strong id="gui-dl" style="color:#6ee7b7">--</strong>
+            </div>
+            <a href="https://github.com/hoangdiep99/adobe-speed-cleaner/releases/latest/download/AdobeSpeedCleaner.exe" class="btn btn-emerald">
+              ⬇️ Tải AdobeSpeedCleaner.exe
+            </a>
+          </div>
+        </div>
+
+        <div class="dl-card">
+          <div>
+            <h3 style="font-size:1.28rem;margin-bottom:6px;">💻 AdobeSpeedCleaner_CLI.exe (Bản Dòng Lệnh / KTV)</h3>
+            <p style="color:var(--text-muted);font-size:.92rem;margin-bottom:18px;">
+              Phiên bản Console dành cho kỹ thuật viên muốn chạy báo cáo chẩn đoán nhanh hoặc tích hợp vào script tự động hóa phòng máy.
+            </p>
+            <ul class="dl-specs">
+              <li>✅ Lệnh <code>--scan-only</code>: In báo cáo toàn diện Cache, Junction, Lightroom &amp; Phần cứng</li>
+              <li>✅ Lệnh <code>--auto-clean</code>: Tự động dọn sạch 7 nhóm an toàn &amp; giải phóng RAM</li>
+              <li>✅ Lệnh <code>--auto-clean-if-idle</code>: Tự động hoãn nếu phát hiện đang mở app Adobe</li>
+              <li>✅ Tự biên dịch lại dễ dàng chỉ với 1 lệnh <code>.\Build.ps1</code></li>
+            </ul>
+          </div>
+          <div class="dl-footer">
+            <div style="font-size:.84rem;color:var(--text-muted);">
+              Kích thước: <strong id="cli-size" style="color:#fff">~208 KB</strong> • Lượt tải: <strong id="cli-dl" style="color:#93c5fd">--</strong>
+            </div>
+            <a href="https://github.com/hoangdiep99/adobe-speed-cleaner/releases/latest/download/AdobeSpeedCleaner_CLI.exe" class="btn btn-outline">
+              ⬇️ Tải Bản CLI
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <div class="stat-row">
+        <div class="stat-box">
+          <div class="stat-val" id="stat-version">v2.0.0</div>
+          <div class="stat-label">Phiên bản hiện tại</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-val" id="stat-downloads">--</div>
+          <div class="stat-label">Tổng lượt tải GitHub</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-val" style="color:#6ee7b7">~208 KB</div>
+          <div class="stat-label">Siêu nhẹ • Native C#</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-val">100%</div>
+          <div class="stat-label">An toàn Preset &amp; Bản quyền</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Quick Guide & FAQ -->
+  <section id="guide">
+    <div class="container">
+      <div class="sec-head">
+        <span class="sec-kicker">HƯỚNG DẪN SỬ DỤNG</span>
+        <h2>3 Bước Tối Ưu Máy Làm Đồ Họa Trong 1 Phút</h2>
+        <p>Đơn giản, trực quan, bất kỳ ai cũng có thể tự bảo trì máy mượt mà không sợ xóa nhầm dữ liệu.</p>
+      </div>
+
+      <div class="steps-grid">
+        <div class="step-card">
+          <div class="step-num">1</div>
+          <h3>Dọn 7 Nhóm Cache An Toàn</h3>
+          <p style="color:var(--text-muted);font-size:.92rem;margin-top:6px;">
+            Đóng các phần mềm Adobe đang mở, chạy <code>AdobeSpeedCleaner.exe</code> và bấm nút xanh <strong>🚀 DỌN SẠCH NGAY</strong> ở Tab 1 để thu hồi hàng GB file tạm bị kẹt.
+          </p>
+        </div>
+        <div class="step-card">
+          <div class="step-num">2</div>
+          <h3>Chuyển Thư Mục Nặng Sang Ổ Phụ</h3>
+          <p style="color:var(--text-muted);font-size:.92rem;margin-top:6px;">
+            Sang <strong>Tab 2</strong>, chọn ổ SSD hoặc HDD còn trống nhiều dung lượng và bấm <strong>📦 Chuyển sang ổ đích</strong> cho <em>Creative Cloud Libraries</em> để giải phóng hàng chục GB ổ <code>C:</code>.
+          </p>
+        </div>
+        <div class="step-card">
+          <div class="step-num">3</div>
+          <h3>Bật Tự Dọn Hàng Tuần &amp; Turbo</h3>
+          <p style="color:var(--text-muted);font-size:.92rem;margin-top:6px;">
+            Sang <strong>Tab 4</strong> kiểm tra bảng chẩn đoán SSD/GPU, bật <strong>⏰ Tự dọn hàng tuần</strong> và dùng nút <strong>🚀 Studio Turbo Mode</strong> trước mỗi ca làm ảnh/video nặng!
+          </p>
+        </div>
+      </div>
+
+      <div style="margin-top:56px;">
+        <div class="sec-head" style="margin-bottom:28px;">
+          <h2>Câu Hỏi Thường Gặp (FAQ)</h2>
+        </div>
+        <div class="faq-list">
+          <details>
+            <summary>Dọn bằng Adobe Speed Cleaner có bị mất Preset màu, Action, Brush hay đăng xuất bản quyền không?</summary>
+            <p>Tuyệt đối <strong>KHÔNG</strong>. Công cụ chỉ dọn các thư mục bộ nhớ đệm tạm thời (<code>Cache</code>, <code>Cache2</code>, <code>Media Cache</code>, <code>Photoshop Temp*</code>, <code>CCX Welcome</code>) và bảo vệ hoàn toàn thư mục <code>Settings</code> (chứa Preset Camera Raw), <code>Presets/Actions</code> của Photoshop, bộ mô hình AI <code>ModelZoo</code> cũng như token đăng nhập bản quyền.</p>
+          </details>
+          <details>
+            <summary>Dọn thư mục Previews.lrdata trong Tab 3 có làm mất màu đã chỉnh trong Lightroom không?</summary>
+            <p>Không mất bất kỳ chỉnh sửa nào. Toàn bộ thông số chỉnh màu, lịch sử và mặt nạ AI của bạn nằm trong file <code>.lrcat</code> và <code>.lrcat-data</code> (được giữ nguyên 100%). Thư mục <code>Previews.lrdata</code> chỉ là ảnh xem trước đã render — dọn đi ở các bộ ảnh cũ đã giao khách giúp thu hồi hàng chục GB ổ cứng ngay lập tức.</p>
+          </details>
+          <details>
+            <summary>Chuyển ổ bằng Junction (mklink /J) khác gì với xóa thư mục Creative Cloud Libraries?</summary>
+            <p>Nếu bạn xóa tay thư mục <code>Creative Cloud Libraries</code>, bạn có nguy cơ mất kho tư liệu chưa kịp đồng bộ hoặc khi mở lại Photoshop nó sẽ tự tải ngược cả chục GB về lại làm đầy ổ <code>C:</code> như cũ. Chuyển bằng <strong>Junction (mklink /J)</strong> giữ nguyên 100% file ở ổ đĩa phụ, ổ <code>C:</code> trống hẳn ra mà Photoshop vẫn đọc kho tư liệu mượt mà không phải tải lại.</p>
+          </details>
+          <details>
+            <summary>Nếu máy mình bị lỗi bản quyền Adobe (báo Unlicensed dù còn gói) thì dùng công cụ nào?</summary>
+            <p>Bộ công cụ này chuyên về <strong>tối ưu tốc độ, dọn Cache &amp; giải phóng ổ cứng hằng ngày</strong>. Nếu bạn cần sửa lỗi đăng nhập, xung đột <code>device_token</code>, mở chặn file <code>hosts</code> hoặc gỡ sạch Adobe tận gốc, hãy dùng người anh em cùng bộ <a href="https://hoangdiep99.github.io/adobe-toolkit/" target="_blank" style="color:#6ee7b7;font-weight:600;">Adobe Toolkit tại đây</a>.</p>
+          </details>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer>
+    <div class="container footer-inner">
+      <div>
+        <strong>Adobe Speed Cleaner Pro</strong> • Phát triển bởi <a href="https://github.com/hoangdiep99" target="_blank" style="color:#93c5fd">DIP Studio (hoangdiep99)</a>
+      </div>
+      <div style="display:flex;gap:18px;flex-wrap:wrap;">
+        <a href="https://github.com/hoangdiep99/adobe-speed-cleaner" target="_blank">GitHub Repository</a>
+        <a href="https://github.com/hoangdiep99/adobe-speed-cleaner/releases" target="_blank">Tải bản phát hành</a>
+        <a href="https://hoangdiep99.github.io/adobe-toolkit/" target="_blank">Bộ công cụ Adobe Toolkit</a>
+      </div>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast">✅ Đã sao chép link trang web vào bộ nhớ tạm!</div>
+
+  <script>
+    function switchMockTab(btn, panelId) {
+      document.querySelectorAll('.wpf-tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.wpf-panel').forEach(p => p.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById(panelId).classList.add('active');
+    }
+
+    function copyShareLink() {
+      const url = 'https://hoangdiep99.github.io/adobe-speed-cleaner/';
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(showToast).catch(() => fallbackCopy(url));
+      } else {
+        fallbackCopy(url);
+      }
+    }
+
+    function fallbackCopy(text) {
+      const inp = document.createElement('input');
+      inp.value = text;
+      document.body.appendChild(inp);
+      inp.select();
+      document.execCommand('copy');
+      document.body.removeChild(inp);
+      showToast();
+    }
+
+    function showToast() {
+      const t = document.getElementById('toast');
+      t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 2500);
+    }
+
+    (async function loadGitHubStats() {
+      try {
+        const res = await fetch('https://api.github.com/repos/hoangdiep99/adobe-speed-cleaner/releases');
+        if (!res.ok) return;
+        const releases = await res.json();
+        if (!Array.isArray(releases) || releases.length === 0) return;
+
+        let totalDownloads = 0;
+        releases.forEach(rel => {
+          (rel.assets || []).forEach(a => {
+            totalDownloads += (a.download_count || 0);
+          });
+        });
+
+        const latest = releases[0];
+        if (latest.tag_name) {
+          document.getElementById('stat-version').textContent = latest.tag_name;
+          document.getElementById('badge-version').textContent = '🏷️ Phiên bản ' + latest.tag_name + ' • Mới nhất';
+        }
+        document.getElementById('stat-downloads').textContent = totalDownloads.toLocaleString('vi-VN');
+        document.getElementById('hero-total-dl').textContent = '📥 ' + totalDownloads.toLocaleString('vi-VN') + ' lượt tải';
+
+        (latest.assets || []).forEach(asset => {
+          const kb = Math.max(1, Math.round(asset.size / 1024));
+          if (asset.name === 'AdobeSpeedCleaner.exe') {
+            document.getElementById('gui-size').textContent = kb + ' KB';
+            document.getElementById('hero-clean-size').textContent = '(' + kb + ' KB)';
+            document.getElementById('gui-dl').textContent = (asset.download_count || 0).toLocaleString('vi-VN');
+          } else if (asset.name === 'AdobeSpeedCleaner_CLI.exe') {
+            document.getElementById('cli-size').textContent = kb + ' KB';
+            document.getElementById('cli-dl').textContent = (asset.download_count || 0).toLocaleString('vi-VN');
+          }
+        });
+      } catch (e) {}
+    })();
+  </script>
+</body>
+</html>

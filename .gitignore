@@ -1,0 +1,8 @@
+*.old.exe
+app.manifest
+*.pdb
+*.user
+.vs/
+bin/
+obj/
+dist/
