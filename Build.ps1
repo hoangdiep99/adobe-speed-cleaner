@@ -42,7 +42,7 @@ $manifestPath = Join-Path $here 'app.manifest'
 $manifestXml = @'
 <?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="2.0.0.0" name="AdobeSpeedCleaner.Pro"/>
+  <assemblyIdentity version="2.5.0.0" name="AdobeSpeedCleaner.Pro"/>
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v2">
     <security>
       <requestedPrivileges xmlns="urn:schemas-microsoft-com:asm.v3">
@@ -70,7 +70,9 @@ $outCliExe = Join-Path $distDir 'AdobeSpeedCleaner_CLI.exe'
 $commonRefs = @(
     '/reference:System.dll',
     '/reference:System.Core.dll',
+    '/reference:System.Drawing.dll',
     '/reference:System.Management.dll',
+    '/reference:System.ServiceProcess.dll',
     '/reference:System.Windows.Forms.dll',
     '/reference:System.Xaml.dll',
     '/reference:System.Xml.dll',
@@ -86,6 +88,8 @@ $sources = @(
     (Join-Path $srcDir 'TelemetryService.cs'),
     (Join-Path $srcDir 'HardwareAndHealthService.cs'),
     (Join-Path $srcDir 'JunctionAndLightroomService.cs'),
+    (Join-Path $srcDir 'GearAndPluginService.cs'),
+    (Join-Path $srcDir 'RescueAndTweaksService.cs'),
     (Join-Path $srcDir 'CleanerEngine.cs'),
     (Join-Path $srcDir 'Program.cs')
 )

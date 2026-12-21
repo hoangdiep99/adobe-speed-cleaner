@@ -13,14 +13,16 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Markup;
 using System.Windows.Media;
+using System.Windows.Threading;
+using WinForms = System.Windows.Forms;
 
-[assembly: AssemblyTitle("Adobe Speed Cleaner Pro v2.0")]
-[assembly: AssemblyDescription("Bộ công cụ Dọn Cache, Chuyển ổ Junction, Tối ưu Lightroom & Chẩn đoán Adobe cho Windows")]
-[assembly: AssemblyCompany("Adobe Speed Cleaner")]
+[assembly: AssemblyTitle("Adobe Speed Cleaner Pro v2.5")]
+[assembly: AssemblyDescription("Trung tâm Dọn Cache, Chuyển ổ Junction, Quản lý Đồ nghề/Plugin, Cứu hộ Crash & Tối ưu Adobe cho Windows")]
+[assembly: AssemblyCompany("DIP Studio")]
 [assembly: AssemblyProduct("Adobe Speed Cleaner Pro")]
-[assembly: AssemblyCopyright("Copyright (c) 2026")]
-[assembly: AssemblyVersion("2.0.0.0")]
-[assembly: AssemblyFileVersion("2.0.0.0")]
+[assembly: AssemblyCopyright("Copyright (c) 2026 DIP Studio")]
+[assembly: AssemblyVersion("2.5.0.0")]
+[assembly: AssemblyFileVersion("2.5.0.0")]
 [assembly: ComVisible(false)]
 
 namespace AdobeSpeedCleaner
@@ -33,6 +35,8 @@ namespace AdobeSpeedCleaner
         [STAThread]
         public static int Main(string[] args)
         {
+            RescueAndTweaksService.CleanupOldSelfUpdateFile();
+
             if (args != null && args.Length > 0)
             {
                 if (string.Equals(args[0], "--scan-only", StringComparison.OrdinalIgnoreCase))
@@ -45,7 +49,8 @@ namespace AdobeSpeedCleaner
                 {
                     Application testApp = new Application();
                     MainWindowController testCtrl = new MainWindowController();
-                    Console.WriteLine("UI_V2_VERIFY_OK: " + testCtrl.Window.Title);
+                    testCtrl.DisposeTray();
+                    Console.WriteLine("UI_V25_VERIFY_OK: " + testCtrl.Window.Title);
                     return 0;
                 }
                 if (string.Equals(args[0], "--ping-telemetry", StringComparison.OrdinalIgnoreCase))
@@ -73,31 +78,33 @@ namespace AdobeSpeedCleaner
             List<JunctionFolderItem> juncs = JunctionAndLightroomService.BuildManageableJunctionFolders();
             JunctionAndLightroomService.RefreshJunctionFolderStates(juncs, true);
             List<LightroomCatalogItem> lrs = JunctionAndLightroomService.DiscoverLightroomCatalogs(null);
-            List<HealthCheckItem> healths = HardwareAndHealthService.RunAdobeHealthDiagnostics(sys);
+            List<AdobePluginItem> plugins = GearAndPluginService.DiscoverThirdPartyPlugins();
+            GearBackupSummary gear = GearAndPluginService.InspectUserGear();
+            List<AutoRecoverFileItem> recs = RescueAndTweaksService.FindCrashAutoRecoverFiles();
 
-            Console.WriteLine("=== ADOBE SPEED CLEANER PRO v2.0 - BAO CAO TONG THE ===");
+            Console.WriteLine("=== ADOBE SPEED CLEANER PRO v2.5.0 - BAO CAO TONG THE ===");
             foreach (CacheCategoryItem c in cats)
             {
                 Console.WriteLine(string.Format("[{0}] {1,-10} ({2,5} tep) | {3}",
                     c.IsSafeDefault ? "SAFE" : "OPT ", c.SizeFormatted, c.FileCount, c.Title));
             }
-            Console.WriteLine("--- BANG QUAN LY CHUYEN O JUNCTION ---");
-            foreach (JunctionFolderItem j in juncs)
+            Console.WriteLine(string.Format("--- DO NGHE ADOBE: ACR/LR={0} | PS={1} ({2} ban) | LUTs={3} | UserPlugins={4} ---",
+                FormatUtils.FormatBytes(gear.CameraRawPresetsBytes),
+                FormatUtils.FormatBytes(gear.PhotoshopGearBytes),
+                gear.InstalledPhotoshopNames.Count,
+                FormatUtils.FormatBytes(gear.LutsBytes),
+                FormatUtils.FormatBytes(gear.UserPluginsBytes)));
+            Console.WriteLine(string.Format("--- PLUGINS & PANELS PHAT HIEN ({0} muc) | PlayerDebugMode={1} ---",
+                plugins.Count, GearAndPluginService.IsPlayerDebugModeEnabled()));
+            foreach (AdobePluginItem p in plugins.Take(12))
             {
-                Console.WriteLine(string.Format("[{0}] {1,-10} | {2}",
-                    j.IsJunction ? "JUNCTION" : (j.Exists ? "ON C:   " : "NONE    "), j.SizeFormatted, j.Title));
+                Console.WriteLine(string.Format("  [{0}] [{1}] {2} ({3})",
+                    p.IsEnabled ? "ON " : "OFF", p.KindBadge, p.DisplayName, p.SizeText));
             }
-            Console.WriteLine("--- LIGHTROOM CLASSIC CATALOGS ---");
-            foreach (LightroomCatalogItem lr in lrs)
-            {
-                Console.WriteLine(string.Format("[LR] {0} | Previews: {1} | Lock: {2} | Backups: {3}",
-                    lr.CatalogName, lr.PreviewsSizeText, lr.HasLockFile, lr.BackupCount));
-            }
-            Console.WriteLine("--- HEALTH DIAGNOSTICS ---");
-            foreach (HealthCheckItem h in healths)
-            {
-                Console.WriteLine(string.Format("[{0}] {1} -> {2}", h.StatusBadge, h.Title, h.Detail));
-            }
+            Console.WriteLine(string.Format("--- AUTORECOVER FILES: {0} tep | LR CATALOGS: {1} | WACOM FIX: {2} ---",
+                recs.Count, lrs.Count, RescueAndTweaksService.IsWacomWindowsInkFixApplied()));
+            Console.WriteLine(string.Format("O he thong ({0}): Trong {1:0.0} GB | {2}",
+                sys.SystemDriveName, sys.SystemDriveFreeGB, sys.ScratchRecommendationText));
             return 0;
         }
 
@@ -126,8 +133,7 @@ namespace AdobeSpeedCleaner
                     DateTime.Now, FormatUtils.FormatBytes(res.BytesFreed), res.FilesDeleted, FormatUtils.FormatBytes(ramFreed));
                 File.AppendAllText(logPath, entry + Environment.NewLine, Encoding.UTF8);
 
-                if (!skipIfAdobeOpen)
-                    Console.WriteLine(entry);
+                if (!skipIfAdobeOpen) Console.WriteLine(entry);
             }
             catch { }
             return 0;
@@ -140,13 +146,25 @@ namespace AdobeSpeedCleaner
 
         private ObservableCollection<CacheCategoryItem> _categories;
         private ObservableCollection<JunctionFolderItem> _junctionItems;
+        private ObservableCollection<AdobePluginItem> _pluginItems;
         private ObservableCollection<LightroomCatalogItem> _lrCatalogs;
+        private ObservableCollection<AutoRecoverFileItem> _autoRecoverItems;
+        private ObservableCollection<LiveAdobeProcessItem> _liveProcessItems;
         private ObservableCollection<HealthCheckItem> _healthItems;
+
         private List<string> _extraLrSearchFolders;
         private List<AdobePrefAppItem> _prefApps;
+        private GitHubUpdateInfo _latestUpdateInfo;
         private bool _isBusy;
 
+        // System Tray & Scratch Disk Watcher
+        private WinForms.NotifyIcon _trayIcon;
+        private DispatcherTimer _trayWatchTimer;
+        private DateTime _lastLowDiskAlertUtc = DateTime.MinValue;
+
         // Header & KPI Controls
+        private Button _btnHeaderUpdate;
+        private Button _btnMinimizeTray;
         private Button _btnTurboHeader;
         private Button _btnQuickKillRam;
         private TextBlock _kpiSelectedSize;
@@ -170,7 +188,10 @@ namespace AdobeSpeedCleaner
         private TabControl _mainTabControl;
         private ItemsControl _categoryListControl;
         private ItemsControl _junctionListControl;
+        private ItemsControl _pluginListControl;
         private ItemsControl _lrCatalogListControl;
+        private ItemsControl _autoRecoverListControl;
+        private ItemsControl _liveProcListControl;
         private ItemsControl _healthListControl;
 
         // Tab 2 Controls (Multi-Folder Junction)
@@ -178,12 +199,41 @@ namespace AdobeSpeedCleaner
         private CheckBox _chkCleanOldStubs;
         private TextBlock _txtJunctionSummary;
 
-        // Tab 3 Controls (Lightroom)
+        // Tab 3 Controls (Gear Backup/Sync & Plugins)
+        private TextBlock _txtGearSummary;
+        private CheckBox _chkGearAcr;
+        private CheckBox _chkGearPs;
+        private CheckBox _chkGearLuts;
+        private CheckBox _chkGearPlugins;
+        private Button _btnExportGearZip;
+        private Button _btnImportGearZip;
+        private ComboBox _cmbSyncPsSource;
+        private ComboBox _cmbSyncPsTarget;
+        private Button _btnSyncPsNow;
+        private TextBlock _txtPlayerDebugStatus;
+        private Button _btnEnablePlayerDebug;
+        private Button _btnRefreshPlugins;
+
+        // Tab 4 Controls (Lightroom)
         private Button _btnLrScanFolder;
         private Button _btnLrRefresh;
         private TextBlock _txtLrSummary;
 
-        // Tab 4 Controls (Health, Turbo, Schedule, Prefs Reset, Log)
+        // Tab 5 Controls (Remove Tool Fixer, Crash Rescue & Quick Tweaks)
+        private CheckBox _chkRemoveToolPreserveExt;
+        private CheckBox _chkRemoveToolRelaunchPs;
+        private Button _btnFixRemoveToolNow;
+        private TextBlock _txtLiveProcSummary;
+        private Button _btnRefreshLiveProcs;
+        private TextBlock _txtAutoRecoverSummary;
+        private Button _btnRefreshAutoRecover;
+        private TextBlock _txtWacomStatus;
+        private Button _btnEnableWacomFix;
+        private Button _btnDisableWacomFix;
+        private TextBlock _txtAgsServiceStatus;
+        private Button _btnLockAgsServices;
+
+        // Tab 6 Controls (Health, Turbo, Schedule, Prefs Reset, Update, Log)
         private CheckBox _chkTurboStopServices;
         private Button _btnRunTurboTab;
         private TextBlock _tweakStartupStatus;
@@ -196,6 +246,7 @@ namespace AdobeSpeedCleaner
         private ComboBox _cmbPrefApps;
         private Button _btnResetPrefs;
         private Button _btnOpenBackupFolder;
+        private Button _btnCheckUpdateManual;
         private CheckBox _chkTelemetryEnabled;
         private TextBox _logBox;
 
@@ -210,13 +261,152 @@ namespace AdobeSpeedCleaner
         {
             _categories = new ObservableCollection<CacheCategoryItem>();
             _junctionItems = new ObservableCollection<JunctionFolderItem>();
+            _pluginItems = new ObservableCollection<AdobePluginItem>();
             _lrCatalogs = new ObservableCollection<LightroomCatalogItem>();
+            _autoRecoverItems = new ObservableCollection<AutoRecoverFileItem>();
+            _liveProcessItems = new ObservableCollection<LiveAdobeProcessItem>();
             _healthItems = new ObservableCollection<HealthCheckItem>();
             _extraLrSearchFolders = new List<string>();
 
             BuildWindowFromXaml();
             BindControls();
+            InitSystemTrayAndWatcher();
+
             Window.Loaded += OnWindowLoaded;
+            Window.Closed += delegate { DisposeTray(); };
+        }
+
+        public void DisposeTray()
+        {
+            try
+            {
+                if (_trayWatchTimer != null) _trayWatchTimer.Stop();
+                if (_trayIcon != null)
+                {
+                    _trayIcon.Visible = false;
+                    _trayIcon.Dispose();
+                    _trayIcon = null;
+                }
+            }
+            catch { }
+        }
+
+        private void InitSystemTrayAndWatcher()
+        {
+            try
+            {
+                _trayIcon = new WinForms.NotifyIcon();
+                _trayIcon.Text = "Adobe Speed Cleaner Pro v2.5 (Trực bảo vệ Scratch Disk)";
+                try
+                {
+                    string exePath = Assembly.GetExecutingAssembly().Location;
+                    _trayIcon.Icon = System.Drawing.Icon.ExtractAssociatedIcon(exePath);
+                }
+                catch
+                {
+                    _trayIcon.Icon = System.Drawing.SystemIcons.Shield;
+                }
+
+                WinForms.ContextMenuStrip menu = new WinForms.ContextMenuStrip();
+                menu.Items.Add("⚡ Mở Adobe Speed Cleaner Pro", null, delegate { RestoreFromTray(); });
+                menu.Items.Add("🪄 Sửa nhanh lỗi Remove Tool & AI Photoshop", null, delegate
+                {
+                    RestoreFromTray();
+                    _mainTabControl.SelectedIndex = 4;
+                    HandleFixRemoveToolClick();
+                });
+                menu.Items.Add("🚀 Kích hoạt nhanh Studio Turbo Mode", null, delegate
+                {
+                    RestoreFromTray();
+                    ExecuteStudioTurboMode(false);
+                });
+                menu.Items.Add("🧹 Dọn nóng rác tạm & Giải phóng RAM ngầm", null, delegate
+                {
+                    Task.Run(delegate
+                    {
+                        List<CacheCategoryItem> cats = CleanerEngine.BuildDefaultCategories();
+                        CleanerEngine.ScanCategories(cats);
+                        CleanResultSummary res = CleanerEngine.CleanSelectedCategories(cats, null);
+                        int killed;
+                        long ram;
+                        CleanerEngine.StopAdobeBackgroundProcesses(out killed, out ram);
+                        Window.Dispatcher.Invoke(new Action(delegate
+                        {
+                            if (_trayIcon != null)
+                            {
+                                _trayIcon.ShowBalloonTip(3500, "Adobe Speed Cleaner Pro",
+                                    string.Format("Đã dọn nóng {0} rác tạm & giải phóng {1} RAM ngầm!",
+                                        FormatUtils.FormatBytes(res.BytesFreed), FormatUtils.FormatBytes(ram)),
+                                    WinForms.ToolTipIcon.Info);
+                            }
+                            StartFullScanAsync();
+                        }));
+                    });
+                });
+                menu.Items.Add(new WinForms.ToolStripSeparator());
+                menu.Items.Add("❌ Thoát hoàn toàn", null, delegate
+                {
+                    DisposeTray();
+                    Window.Close();
+                });
+
+                _trayIcon.ContextMenuStrip = menu;
+                _trayIcon.DoubleClick += delegate { RestoreFromTray(); };
+                _trayIcon.Visible = true;
+
+                // Low Scratch Disk background watcher every 3 minutes (0% CPU)
+                _trayWatchTimer = new DispatcherTimer();
+                _trayWatchTimer.Interval = TimeSpan.FromMinutes(3);
+                _trayWatchTimer.Tick += delegate
+                {
+                    if (_isBusy) return;
+                    Task.Run(delegate
+                    {
+                        try
+                        {
+                            SystemStatusSummary sys = CleanerEngine.GetSystemStatus();
+                            if (sys.SystemDriveFreeGB < 15.0 &&
+                                sys.RunningCreativeApps.Count > 0 &&
+                                (DateTime.UtcNow - _lastLowDiskAlertUtc).TotalMinutes >= 15)
+                            {
+                                _lastLowDiskAlertUtc = DateTime.UtcNow;
+                                Window.Dispatcher.Invoke(new Action(delegate
+                                {
+                                    if (_trayIcon != null)
+                                    {
+                                        _trayIcon.ShowBalloonTip(5000, "⚠ Cảnh báo ổ Scratch Disk sắp đầy!",
+                                            string.Format("Ổ {0} chỉ còn trống {1:0.0} GB khi đang mở {2}. Nhấp chuột phải vào khay để Dọn nóng ngay tránh treo app!",
+                                                sys.SystemDriveName, sys.SystemDriveFreeGB, string.Join(", ", sys.RunningCreativeApps.ToArray())),
+                                            WinForms.ToolTipIcon.Warning);
+                                    }
+                                }));
+                            }
+                        }
+                        catch { }
+                    });
+                };
+                _trayWatchTimer.Start();
+            }
+            catch { }
+        }
+
+        private void MinimizeToTray()
+        {
+            Window.Hide();
+            if (_trayIcon != null)
+            {
+                _trayIcon.ShowBalloonTip(2500, "Adobe Speed Cleaner Pro v2.5",
+                    "Đang trực nhẹ ở khay hệ thống (0% CPU) để canh dung lượng Scratch Disk. Nhấp đúp để mở lại.",
+                    WinForms.ToolTipIcon.Info);
+            }
+        }
+
+        private void RestoreFromTray()
+        {
+            Window.Show();
+            if (Window.WindowState == WindowState.Minimized)
+                Window.WindowState = WindowState.Normal;
+            Window.Activate();
         }
 
         private void BuildWindowFromXaml()
@@ -224,8 +414,8 @@ namespace AdobeSpeedCleaner
             string xaml = @"
 <Window xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'
         xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'
-        Title='Adobe Speed Cleaner Pro v2.0 — Dọn Cache, Chuyển Ổ Junction, Lightroom &amp; Chẩn Đoán Máy'
-        Width='1060' Height='770' MinWidth='940' MinHeight='660'
+        Title='Adobe Speed Cleaner Pro v2.5 — Trung Tâm Tối Ưu, Đồ Nghề, Plugin &amp; Cứu Hộ Adobe'
+        Width='1120' Height='785' MinWidth='980' MinHeight='670'
         WindowStartupLocation='CenterScreen'
         Background='#0B1120' Foreground='#F8FAFC'
         FontFamily='Segoe UI'>
@@ -242,8 +432,8 @@ namespace AdobeSpeedCleaner
             <Setter Property='Background' Value='#2563EB'/>
             <Setter Property='Foreground' Value='#FFFFFF'/>
             <Setter Property='FontWeight' Value='SemiBold'/>
-            <Setter Property='FontSize' Value='13'/>
-            <Setter Property='Padding' Value='15,8'/>
+            <Setter Property='FontSize' Value='12.8'/>
+            <Setter Property='Padding' Value='14,7.5'/>
             <Setter Property='BorderThickness' Value='0'/>
             <Setter Property='Cursor' Value='Hand'/>
             <Setter Property='Template'>
@@ -288,6 +478,28 @@ namespace AdobeSpeedCleaner
             </Setter>
         </Style>
 
+        <Style x:Key='DangerButton' TargetType='Button' BasedOn='{StaticResource PrimaryButton}'>
+            <Setter Property='Background' Value='#DC2626'/>
+            <Setter Property='Template'>
+                <Setter.Value>
+                    <ControlTemplate TargetType='Button'>
+                        <Border x:Name='bd' Background='{TemplateBinding Background}' CornerRadius='8' Padding='{TemplateBinding Padding}'>
+                            <ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property='IsMouseOver' Value='True'>
+                                <Setter TargetName='bd' Property='Background' Value='#B91C1C'/>
+                            </Trigger>
+                            <Trigger Property='IsEnabled' Value='False'>
+                                <Setter TargetName='bd' Property='Background' Value='#273449'/>
+                                <Setter Property='Foreground' Value='#64748B'/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <Style x:Key='SuccessButton' TargetType='Button' BasedOn='{StaticResource PrimaryButton}'>
             <Setter Property='Background' Value='#059669'/>
             <Setter Property='Template'>
@@ -315,9 +527,9 @@ namespace AdobeSpeedCleaner
             <Setter Property='Foreground' Value='#E2E8F0'/>
             <Setter Property='BorderBrush' Value='#334155'/>
             <Setter Property='BorderThickness' Value='1'/>
-            <Setter Property='FontSize' Value='12.2'/>
+            <Setter Property='FontSize' Value='12'/>
             <Setter Property='FontWeight' Value='SemiBold'/>
-            <Setter Property='Padding' Value='12,6'/>
+            <Setter Property='Padding' Value='11,6'/>
             <Setter Property='Cursor' Value='Hand'/>
             <Setter Property='Template'>
                 <Setter.Value>
@@ -340,7 +552,7 @@ namespace AdobeSpeedCleaner
         </Style>
     </Window.Resources>
 
-    <Grid Margin='18,13,18,13'>
+    <Grid Margin='17,12,17,12'>
         <Grid.RowDefinitions>
             <RowDefinition Height='Auto'/>
             <RowDefinition Height='Auto'/>
@@ -350,89 +562,93 @@ namespace AdobeSpeedCleaner
         </Grid.RowDefinitions>
 
         <!-- HEADER -->
-        <Grid Grid.Row='0' Margin='0,0,0,11'>
+        <Grid Grid.Row='0' Margin='0,0,0,10'>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width='*'/>
                 <ColumnDefinition Width='Auto'/>
             </Grid.ColumnDefinitions>
             <StackPanel Orientation='Horizontal' VerticalAlignment='Center'>
-                <Border Width='42' Height='42' CornerRadius='11' Background='#2563EB' Margin='0,0,12,0'>
-                    <TextBlock Text='⚡' FontSize='22' HorizontalAlignment='Center' VerticalAlignment='Center'/>
+                <Border Width='40' Height='40' CornerRadius='10' Background='#2563EB' Margin='0,0,11,0'>
+                    <TextBlock Text='⚡' FontSize='21' HorizontalAlignment='Center' VerticalAlignment='Center'/>
                 </Border>
                 <StackPanel VerticalAlignment='Center'>
                     <StackPanel Orientation='Horizontal' VerticalAlignment='Center'>
-                        <TextBlock Text='Adobe Speed Cleaner' FontSize='20' FontWeight='Bold' Foreground='#F8FAFC' Margin='0,0,8,0'/>
-                        <Border Background='#1E3A8A' BorderBrush='#3B82F6' BorderThickness='1' CornerRadius='5' Padding='7,1' VerticalAlignment='Center'>
-                            <TextBlock Text='PRO STUDIO v2.0' FontSize='10.5' FontWeight='Bold' Foreground='#93C5FD'/>
+                        <TextBlock Text='Adobe Speed Cleaner' FontSize='19.5' FontWeight='Bold' Foreground='#F8FAFC' Margin='0,0,8,0'/>
+                        <Border Background='#064E3B' BorderBrush='#10B981' BorderThickness='1' CornerRadius='5' Padding='7,1' VerticalAlignment='Center'>
+                            <TextBlock Text='PRO STUDIO v2.5' FontSize='10.2' FontWeight='Bold' Foreground='#6EE7B7'/>
                         </Border>
                     </StackPanel>
-                    <TextBlock Text='Dọn Cache siêu tốc • Chuyển ổ đa thư mục (Junction) • Tối ưu Lightroom Catalog • Chẩn đoán phần cứng SSD/GPU'
-                               FontSize='11.8' Foreground='#94A3B8' Margin='0,2,0,0'/>
+                    <TextBlock Text='Dọn Cache • Chuyển ổ Junction • Sao lưu Đồ nghề &amp; Bật/Tắt Plugin • Lightroom • Cứu hộ Crash &amp; Wacom Tweaks'
+                               FontSize='11.5' Foreground='#94A3B8' Margin='0,2,0,0'/>
                 </StackPanel>
             </StackPanel>
             <StackPanel Grid.Column='1' Orientation='Horizontal' VerticalAlignment='Center'>
-                <Button x:Name='BtnTurboHeader' Style='{StaticResource TurboButton}' Margin='0,0,8,0'
-                        Content='🚀 Studio Turbo Mode'/>
+                <Button x:Name='BtnHeaderUpdate' Visibility='Collapsed' Style='{StaticResource SuccessButton}' Margin='0,0,7,0'
+                        Content='✨ Cập nhật bản mới'/>
+                <Button x:Name='BtnMinimizeTray' Style='{StaticResource SecondaryButton}' Margin='0,0,7,0'
+                        Content='📌 Ẩn xuống Khay'/>
+                <Button x:Name='BtnTurboHeader' Style='{StaticResource TurboButton}' Margin='0,0,7,0'
+                        Content='🚀 Studio Turbo'/>
                 <Button x:Name='BtnQuickKillRam' Style='{StaticResource SecondaryButton}'
-                        Content='⚡ Giải phóng RAM ngầm'/>
+                        Content='⚡ Giải phóng RAM'/>
             </StackPanel>
         </Grid>
 
         <!-- 3 KPI CARDS -->
-        <Grid Grid.Row='1' Margin='0,0,0,10'>
+        <Grid Grid.Row='1' Margin='0,0,0,9'>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width='*'/>
-                <ColumnDefinition Width='12'/>
+                <ColumnDefinition Width='11'/>
                 <ColumnDefinition Width='*'/>
-                <ColumnDefinition Width='12'/>
+                <ColumnDefinition Width='11'/>
                 <ColumnDefinition Width='*'/>
             </Grid.ColumnDefinitions>
 
             <Border Grid.Column='0' Style='{StaticResource CardStyle}'>
                 <StackPanel>
-                    <TextBlock Text='DUNG LƯỢNG RÁC ĐÃ CHỌN' FontSize='10.8' FontWeight='Bold' Foreground='#94A3B8'/>
-                    <TextBlock x:Name='KpiSelectedSize' Text='Đang quét...' FontSize='22' FontWeight='Bold' Foreground='#38BDF8' Margin='0,3,0,2'/>
-                    <TextBlock x:Name='KpiSelectedSub' Text='Đang tính toán tệp cache...' FontSize='11.3' Foreground='#94A3B8'/>
+                    <TextBlock Text='DUNG LƯỢNG RÁC ĐÃ CHỌN' FontSize='10.5' FontWeight='Bold' Foreground='#94A3B8'/>
+                    <TextBlock x:Name='KpiSelectedSize' Text='Đang quét...' FontSize='21' FontWeight='Bold' Foreground='#38BDF8' Margin='0,3,0,2'/>
+                    <TextBlock x:Name='KpiSelectedSub' Text='Đang tính toán tệp cache...' FontSize='11.2' Foreground='#94A3B8'/>
                 </StackPanel>
             </Border>
 
             <Border Grid.Column='2' Style='{StaticResource CardStyle}'>
                 <StackPanel>
-                    <TextBlock Text='Ổ HỆ THỐNG &amp; GỢI Ý SCRATCH DISK SSD' FontSize='10.8' FontWeight='Bold' Foreground='#94A3B8'/>
-                    <TextBlock x:Name='KpiDriveTitle' Text='Ổ C: ...' FontSize='19.5' FontWeight='Bold' Foreground='#F8FAFC' Margin='0,4,0,3'/>
-                    <TextBlock x:Name='KpiDriveSub' Text='Đang phân tích NVMe SSD vs HDD...' FontSize='11.3' Foreground='#34D399' TextTrimming='CharacterEllipsis'/>
+                    <TextBlock Text='Ổ HỆ THỐNG &amp; GỢI Ý SCRATCH DISK SSD' FontSize='10.5' FontWeight='Bold' Foreground='#94A3B8'/>
+                    <TextBlock x:Name='KpiDriveTitle' Text='Ổ C: ...' FontSize='18.8' FontWeight='Bold' Foreground='#F8FAFC' Margin='0,4,0,3'/>
+                    <TextBlock x:Name='KpiDriveSub' Text='Đang phân tích NVMe SSD vs HDD...' FontSize='11.2' Foreground='#34D399' TextTrimming='CharacterEllipsis'/>
                 </StackPanel>
             </Border>
 
             <Border Grid.Column='4' Style='{StaticResource CardStyle}'>
                 <StackPanel>
-                    <TextBlock Text='TIẾN TRÌNH NGẦM ADOBE' FontSize='10.8' FontWeight='Bold' Foreground='#94A3B8'/>
-                    <TextBlock x:Name='KpiRamTitle' Text='0 MB RAM' FontSize='19.5' FontWeight='Bold' Foreground='#FBBF24' Margin='0,4,0,3'/>
-                    <TextBlock x:Name='KpiRamSub' Text='Đang kiểm tra tiến trình chạy ngầm...' FontSize='11.3' Foreground='#94A3B8'/>
+                    <TextBlock Text='TIẾN TRÌNH NGẦM ADOBE' FontSize='10.5' FontWeight='Bold' Foreground='#94A3B8'/>
+                    <TextBlock x:Name='KpiRamTitle' Text='0 MB RAM' FontSize='18.8' FontWeight='Bold' Foreground='#FBBF24' Margin='0,4,0,3'/>
+                    <TextBlock x:Name='KpiRamSub' Text='Đang kiểm tra tiến trình chạy ngầm...' FontSize='11.2' Foreground='#94A3B8'/>
                 </StackPanel>
             </Border>
         </Grid>
 
         <!-- RUNNING CREATIVE APPS WARNING BANNER -->
         <Border x:Name='RunningAppBanner' Grid.Row='2' Visibility='Collapsed'
-                Background='#3B2313' BorderBrush='#9A3412' BorderThickness='1' CornerRadius='8' Padding='12,7' Margin='0,0,0,9'>
-            <TextBlock x:Name='RunningAppBannerText' Foreground='#FDBA74' FontSize='12.2' TextWrapping='Wrap'
+                Background='#3B2313' BorderBrush='#9A3412' BorderThickness='1' CornerRadius='8' Padding='12,6' Margin='0,0,0,8'>
+            <TextBlock x:Name='RunningAppBannerText' Foreground='#FDBA74' FontSize='12' TextWrapping='Wrap'
                        Text='⚠ Phát hiện ứng dụng Adobe đang mở.'/>
         </Border>
 
-        <!-- 4 MAIN TABS -->
+        <!-- 6 MAIN TABS -->
         <TabControl x:Name='MainTabControl' Grid.Row='3' Background='#111827' BorderBrush='#26354D' BorderThickness='1' Padding='2'>
             <TabControl.Resources>
                 <Style TargetType='TabItem'>
                     <Setter Property='Foreground' Value='#94A3B8'/>
-                    <Setter Property='FontSize' Value='12.8'/>
+                    <Setter Property='FontSize' Value='12.3'/>
                     <Setter Property='FontWeight' Value='SemiBold'/>
-                    <Setter Property='Padding' Value='14,8'/>
+                    <Setter Property='Padding' Value='12,7.5'/>
                     <Setter Property='Cursor' Value='Hand'/>
                     <Setter Property='Template'>
                         <Setter.Value>
                             <ControlTemplate TargetType='TabItem'>
-                                <Border x:Name='Bd' Background='#0F172A' BorderBrush='#26354D' BorderThickness='1,1,1,0' CornerRadius='8,8,0,0' Padding='{TemplateBinding Padding}' Margin='0,0,5,0'>
+                                <Border x:Name='Bd' Background='#0F172A' BorderBrush='#26354D' BorderThickness='1,1,1,0' CornerRadius='8,8,0,0' Padding='{TemplateBinding Padding}' Margin='0,0,4,0'>
                                     <ContentPresenter ContentSource='Header'/>
                                 </Border>
                                 <ControlTemplate.Triggers>
@@ -448,27 +664,26 @@ namespace AdobeSpeedCleaner
                 </Style>
             </TabControl.Resources>
 
-            <!-- ==================== TAB 1: CACHE CLEANER + VISUAL BAR ==================== -->
-            <TabItem Header='🧹 1. Dọn Cache &amp; Rác Tạm'>
+            <!-- ==================== TAB 1: CACHE CLEANER ==================== -->
+            <TabItem Header='🧹 1. Dọn Cache'>
                 <Grid Margin='10,8,10,6'>
                     <Grid.RowDefinitions>
                         <RowDefinition Height='Auto'/>
                         <RowDefinition Height='*'/>
                     </Grid.RowDefinitions>
 
-                    <!-- Visual Storage Breakdown Bar -->
                     <Border Grid.Row='0' Background='#151F32' BorderBrush='#26354D' BorderThickness='1' CornerRadius='8' Padding='12,8' Margin='0,0,0,8'>
                         <StackPanel>
-                            <Grid Margin='0,0,0,6'>
+                            <Grid Margin='0,0,0,5'>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width='Auto'/>
                                     <ColumnDefinition Width='*'/>
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text='📊 BIỂU ĐỒ DUNG LƯỢNG DỮ LIỆU ADOBE' FontSize='10.8' FontWeight='Bold' Foreground='#94A3B8' VerticalAlignment='Center'/>
+                                <TextBlock Text='📊 BIỂU ĐỒ DUNG LƯỢNG DỮ LIỆU ADOBE' FontSize='10.5' FontWeight='Bold' Foreground='#94A3B8' VerticalAlignment='Center'/>
                                 <WrapPanel Grid.Column='1' HorizontalAlignment='Right' Orientation='Horizontal'>
-                                    <TextBlock x:Name='TxtLegendCache' Text='● Cache &amp; Rác tạm: 0 MB' Foreground='#38BDF8' FontSize='11.2' FontWeight='SemiBold' Margin='12,0,0,0'/>
-                                    <TextBlock x:Name='TxtLegendRelocOnC' Text='● Nặng ổ C (Chuyển ổ được): 0 MB' Foreground='#C084FC' FontSize='11.2' FontWeight='SemiBold' Margin='14,0,0,0'/>
-                                    <TextBlock x:Name='TxtLegendRelocated' Text='● Đã chuyển sang ổ phụ: 0 MB' Foreground='#34D399' FontSize='11.2' FontWeight='SemiBold' Margin='14,0,0,0'/>
+                                    <TextBlock x:Name='TxtLegendCache' Text='● Cache &amp; Rác tạm: 0 MB' Foreground='#38BDF8' FontSize='11' FontWeight='SemiBold' Margin='12,0,0,0'/>
+                                    <TextBlock x:Name='TxtLegendRelocOnC' Text='● Nặng ổ C (Chuyển ổ được): 0 MB' Foreground='#C084FC' FontSize='11' FontWeight='SemiBold' Margin='14,0,0,0'/>
+                                    <TextBlock x:Name='TxtLegendRelocated' Text='● Đã chuyển sang ổ phụ: 0 MB' Foreground='#34D399' FontSize='11' FontWeight='SemiBold' Margin='14,0,0,0'/>
                                 </WrapPanel>
                             </Grid>
                             <Border CornerRadius='4' ClipToBounds='True' Height='8' Background='#0B1120'>
@@ -486,12 +701,11 @@ namespace AdobeSpeedCleaner
                         </StackPanel>
                     </Border>
 
-                    <!-- Category List -->
                     <ScrollViewer Grid.Row='1' VerticalScrollBarVisibility='Auto'>
                         <ItemsControl x:Name='CategoryListControl'>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Border Background='#172135' BorderBrush='#26354D' BorderThickness='1' CornerRadius='8' Padding='12,9' Margin='0,0,0,7'>
+                                    <Border Background='#172135' BorderBrush='#26354D' BorderThickness='1' CornerRadius='8' Padding='12,8.5' Margin='0,0,0,7'>
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width='Auto'/>
@@ -509,26 +723,26 @@ namespace AdobeSpeedCleaner
 
                                             <StackPanel Grid.Column='1' VerticalAlignment='Center' Margin='0,0,12,0'>
                                                 <WrapPanel Orientation='Horizontal' VerticalAlignment='Center'>
-                                                    <TextBlock Text='{Binding Title}' FontSize='13.2' FontWeight='SemiBold' Foreground='#F1F5F9' Margin='0,0,8,0' VerticalAlignment='Center'/>
-                                                    <Border Background='{Binding BadgeBackground}' CornerRadius='4' Padding='6,2' VerticalAlignment='Center'>
-                                                        <TextBlock Text='{Binding BadgeText}' Foreground='{Binding BadgeForeground}' FontSize='9.8' FontWeight='Bold'/>
+                                                    <TextBlock Text='{Binding Title}' FontSize='13' FontWeight='SemiBold' Foreground='#F1F5F9' Margin='0,0,8,0' VerticalAlignment='Center'/>
+                                                    <Border Background='{Binding BadgeBackground}' CornerRadius='4' Padding='6,1.5' VerticalAlignment='Center'>
+                                                        <TextBlock Text='{Binding BadgeText}' Foreground='{Binding BadgeForeground}' FontSize='9.6' FontWeight='Bold'/>
                                                     </Border>
                                                 </WrapPanel>
-                                                <TextBlock Text='{Binding Description}' FontSize='11.6' Foreground='#94A3B8' TextWrapping='Wrap' Margin='0,2.5,0,0'/>
+                                                <TextBlock Text='{Binding Description}' FontSize='11.4' Foreground='#94A3B8' TextWrapping='Wrap' Margin='0,2,0,0'/>
                                             </StackPanel>
 
-                                            <StackPanel Grid.Column='2' VerticalAlignment='Center' HorizontalAlignment='Right' Width='102' Margin='0,0,10,0'>
-                                                <TextBlock Text='{Binding SizeFormatted}' Foreground='{Binding SizeColor}' FontSize='14.2' FontWeight='Bold' TextAlignment='Right'/>
-                                                <TextBlock Text='{Binding FileCountFormatted}' Foreground='#64748B' FontSize='10.8' TextAlignment='Right'/>
+                                            <StackPanel Grid.Column='2' VerticalAlignment='Center' HorizontalAlignment='Right' Width='100' Margin='0,0,10,0'>
+                                                <TextBlock Text='{Binding SizeFormatted}' Foreground='{Binding SizeColor}' FontSize='14' FontWeight='Bold' TextAlignment='Right'/>
+                                                <TextBlock Text='{Binding FileCountFormatted}' Foreground='#64748B' FontSize='10.6' TextAlignment='Right'/>
                                             </StackPanel>
 
                                             <Button Grid.Column='3' Content='{Binding RelocateButtonText}' Tag='__GO_TAB_JUNCTION__'
                                                     Visibility='{Binding RelocateActionVisibility}'
-                                                    Style='{StaticResource PrimaryButton}' Padding='10,5' FontSize='11.5' Margin='0,0,8,0'
+                                                    Style='{StaticResource PrimaryButton}' Padding='10,5' FontSize='11.3' Margin='0,0,8,0'
                                                     VerticalAlignment='Center'/>
 
                                             <Button Grid.Column='4' Content='📂 Mở' Tag='{Binding PrimaryOpenPath}'
-                                                    Style='{StaticResource SecondaryButton}' Padding='9,5' FontSize='11.5'
+                                                    Style='{StaticResource SecondaryButton}' Padding='9,5' FontSize='11.3'
                                                     VerticalAlignment='Center'/>
                                         </Grid>
                                     </Border>
@@ -539,21 +753,20 @@ namespace AdobeSpeedCleaner
                 </Grid>
             </TabItem>
 
-            <!-- ==================== TAB 2: MULTI-FOLDER JUNCTION MOVER ==================== -->
-            <TabItem Header='📦 2. Chuyển Ổ Đa Thư Mục (Junction)'>
-                <Grid Margin='12,10,12,8'>
+            <!-- ==================== TAB 2: MULTI-FOLDER JUNCTION ==================== -->
+            <TabItem Header='📦 2. Chuyển Ổ Junction'>
+                <Grid Margin='11,9,11,7'>
                     <Grid.RowDefinitions>
                         <RowDefinition Height='Auto'/>
                         <RowDefinition Height='*'/>
                     </Grid.RowDefinitions>
 
-                    <Border Grid.Row='0' Background='#16233B' BorderBrush='#2563EB' BorderThickness='1.3' CornerRadius='10' Padding='14,11' Margin='0,0,0,10'>
+                    <Border Grid.Row='0' Background='#16233B' BorderBrush='#2563EB' BorderThickness='1.3' CornerRadius='10' Padding='14,10' Margin='0,0,0,9'>
                         <StackPanel>
-                            <TextBlock x:Name='TxtJunctionSummary' FontSize='13.5' FontWeight='Bold' Foreground='#F8FAFC'
-                                       Text='📦 Bảng Quản Lý Di Chuyển Thư Mục Adobe Nặng Khỏi Ổ C: (Windows Junction mklink /J — Không mất 1 file nào)'/>
-                            <TextBlock FontSize='11.8' Foreground='#94A3B8' TextWrapping='Wrap' Margin='0,3,0,9'
-                                       Text='Chọn ổ đĩa đích bên dưới rồi bấm [📦 Chuyển sang ổ đích] ở từng mục. Tool tự động phân biệt ổ [SSD] và [HDD Cơ]: các mục AI Models / UXP Plugins nên ưu tiên chuyển sang ổ SSD phụ (như ổ D:), còn kho tư liệu Libraries có thể để ở SSD hoặc HDD dung lượng lớn!'/>
-
+                            <TextBlock x:Name='TxtJunctionSummary' FontSize='13.2' FontWeight='Bold' Foreground='#F8FAFC'
+                                       Text='📦 Di Chuyển Thư Mục Adobe Nặng Khỏi Ổ C: (Windows Junction mklink /J — Không mất 1 file nào)'/>
+                            <TextBlock FontSize='11.5' Foreground='#94A3B8' TextWrapping='Wrap' Margin='0,3,0,8'
+                                       Text='Chọn ổ đĩa đích bên dưới rồi bấm [📦 Chuyển sang ổ đích]. Tool tự động gắn nhãn [SSD] vs [HDD Cơ]: các mục AI Models / Plugins nên ưu tiên chuyển sang SSD phụ (như ổ D:), còn kho Libraries có thể để ở SSD hoặc HDD dung lượng lớn.'/>
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width='Auto'/>
@@ -561,8 +774,8 @@ namespace AdobeSpeedCleaner
                                     <ColumnDefinition Width='Auto'/>
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column='0' Text='Ổ đĩa đích:' FontWeight='SemiBold' Foreground='#CBD5E1' VerticalAlignment='Center' Margin='0,0,10,0'/>
-                                <ComboBox x:Name='CmbTargetDrives' Grid.Column='1' Height='34' VerticalContentAlignment='Center' Margin='0,0,14,0'/>
-                                <CheckBox x:Name='ChkCleanOldStubs' Grid.Column='2' IsChecked='True' VerticalAlignment='Center' Foreground='#CBD5E1' FontSize='11.8'
+                                <ComboBox x:Name='CmbTargetDrives' Grid.Column='1' Height='33' VerticalContentAlignment='Center' Margin='0,0,14,0'/>
+                                <CheckBox x:Name='ChkCleanOldStubs' Grid.Column='2' IsChecked='True' VerticalAlignment='Center' Foreground='#CBD5E1' FontSize='11.6'
                                           Content='Dọn thư mục AdobeID cũ bỏ trống (&lt; 2 MB)'/>
                             </Grid>
                         </StackPanel>
@@ -572,37 +785,34 @@ namespace AdobeSpeedCleaner
                         <ItemsControl x:Name='JunctionListControl'>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Border Background='#172135' BorderBrush='#26354D' BorderThickness='1' CornerRadius='9' Padding='13,11' Margin='0,0,0,8'>
+                                    <Border Background='#172135' BorderBrush='#26354D' BorderThickness='1' CornerRadius='9' Padding='13,10' Margin='0,0,0,8'>
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width='*'/>
                                                 <ColumnDefinition Width='Auto'/>
                                                 <ColumnDefinition Width='Auto'/>
                                             </Grid.ColumnDefinitions>
-
                                             <StackPanel Grid.Column='0' Margin='0,0,14,0'>
                                                 <WrapPanel Orientation='Horizontal' VerticalAlignment='Center'>
-                                                    <TextBlock Text='{Binding Title}' FontSize='13.5' FontWeight='Bold' Foreground='#F8FAFC' Margin='0,0,8,0'/>
-                                                    <Border Background='{Binding StatusBadgeBg}' CornerRadius='4' Padding='6,2' VerticalAlignment='Center'>
-                                                        <TextBlock Text='{Binding StatusBadgeText}' Foreground='{Binding StatusBadgeFg}' FontSize='10' FontWeight='Bold'/>
+                                                    <TextBlock Text='{Binding Title}' FontSize='13.2' FontWeight='Bold' Foreground='#F8FAFC' Margin='0,0,8,0'/>
+                                                    <Border Background='{Binding StatusBadgeBg}' CornerRadius='4' Padding='6,1.5' VerticalAlignment='Center'>
+                                                        <TextBlock Text='{Binding StatusBadgeText}' Foreground='{Binding StatusBadgeFg}' FontSize='9.8' FontWeight='Bold'/>
                                                     </Border>
                                                 </WrapPanel>
-                                                <TextBlock Text='{Binding Description}' FontSize='11.7' Foreground='#94A3B8' TextWrapping='Wrap' Margin='0,3,0,3'/>
-                                                <TextBlock Text='{Binding LocationLine}' FontSize='11.3' Foreground='#38BDF8' TextTrimming='CharacterEllipsis'/>
+                                                <TextBlock Text='{Binding Description}' FontSize='11.5' Foreground='#94A3B8' TextWrapping='Wrap' Margin='0,3,0,3'/>
+                                                <TextBlock Text='{Binding LocationLine}' FontSize='11.2' Foreground='#38BDF8' TextTrimming='CharacterEllipsis'/>
                                             </StackPanel>
-
-                                            <StackPanel Grid.Column='1' VerticalAlignment='Center' HorizontalAlignment='Right' Width='100' Margin='0,0,12,0'>
-                                                <TextBlock Text='{Binding SizeFormatted}' FontSize='14.5' FontWeight='Bold' Foreground='#FACC15' TextAlignment='Right'/>
-                                                <TextBlock Text='{Binding FileCountFormatted}' FontSize='11' Foreground='#64748B' TextAlignment='Right'/>
+                                            <StackPanel Grid.Column='1' VerticalAlignment='Center' HorizontalAlignment='Right' Width='98' Margin='0,0,12,0'>
+                                                <TextBlock Text='{Binding SizeFormatted}' FontSize='14.2' FontWeight='Bold' Foreground='#FACC15' TextAlignment='Right'/>
+                                                <TextBlock Text='{Binding FileCountFormatted}' FontSize='10.8' Foreground='#64748B' TextAlignment='Right'/>
                                             </StackPanel>
-
                                             <StackPanel Grid.Column='2' Orientation='Horizontal' VerticalAlignment='Center'>
                                                 <Button Content='📦 Chuyển sang ổ đích' Tag='JUNC_MOVE' IsEnabled='{Binding CanMove}'
-                                                        Style='{StaticResource SuccessButton}' Padding='11,6' FontSize='11.8' Margin='0,0,6,0'/>
+                                                        Style='{StaticResource SuccessButton}' Padding='11,6' FontSize='11.6' Margin='0,0,6,0'/>
                                                 <Button Content='↩ Hoàn tác về C:' Tag='JUNC_RESTORE' IsEnabled='{Binding CanRestore}'
-                                                        Style='{StaticResource SecondaryButton}' Padding='10,6' FontSize='11.8' Margin='0,0,6,0'/>
+                                                        Style='{StaticResource SecondaryButton}' Padding='10,6' FontSize='11.6' Margin='0,0,6,0'/>
                                                 <Button Content='📂 Mở' Tag='JUNC_OPEN' IsEnabled='{Binding Exists}'
-                                                        Style='{StaticResource SecondaryButton}' Padding='9,6' FontSize='11.8'/>
+                                                        Style='{StaticResource SecondaryButton}' Padding='9,6' FontSize='11.6'/>
                                             </StackPanel>
                                         </Grid>
                                     </Border>
@@ -613,29 +823,144 @@ namespace AdobeSpeedCleaner
                 </Grid>
             </TabItem>
 
-            <!-- ==================== TAB 3: LIGHTROOM CLASSIC OPTIMIZER ==================== -->
-            <TabItem Header='📸 3. Tối Ưu Lightroom Classic'>
-                <Grid Margin='12,10,12,8'>
+            <!-- ==================== TAB 3: ĐỒ NGHỀ & PLUGIN MANAGER ==================== -->
+            <TabItem Header='🎒 3. Đồ Nghề &amp; Plugin'>
+                <Grid Margin='11,9,11,7'>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height='Auto'/>
+                        <RowDefinition Height='Auto'/>
+                        <RowDefinition Height='*'/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Part A: Gear Backup / Restore / Cross-PS Sync -->
+                    <Border Grid.Row='0' Background='#16233B' BorderBrush='#2563EB' BorderThickness='1.2' CornerRadius='10' Padding='13,10' Margin='0,0,0,8'>
+                        <StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width='*'/>
+                                    <ColumnDefinition Width='Auto'/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Margin='0,0,12,0'>
+                                    <TextBlock x:Name='TxtGearSummary' Text='🎒 Sao Lưu &amp; Mang Trọn Bộ &quot;Đồ Nghề&quot; Adobe Sang Máy Mới (.ZIP)' FontSize='13.3' FontWeight='Bold' Foreground='#F8FAFC'/>
+                                    <WrapPanel Orientation='Horizontal' Margin='0,6,0,0'>
+                                        <CheckBox x:Name='ChkGearAcr' IsChecked='True' Foreground='#CBD5E1' FontSize='11.5' Margin='0,0,14,0' Content='Preset màu Camera Raw &amp; Lightroom'/>
+                                        <CheckBox x:Name='ChkGearPs' IsChecked='True' Foreground='#CBD5E1' FontSize='11.5' Margin='0,0,14,0' Content='Actions, Brushes, Phím tắt &amp; Workspace PS'/>
+                                        <CheckBox x:Name='ChkGearLuts' IsChecked='True' Foreground='#CBD5E1' FontSize='11.5' Margin='0,0,14,0' Content='Kho màu 3D LUTs'/>
+                                        <CheckBox x:Name='ChkGearPlugins' IsChecked='True' Foreground='#CBD5E1' FontSize='11.5' Content='UXP &amp; CEP Panels cá nhân'/>
+                                    </WrapPanel>
+                                </StackPanel>
+                                <StackPanel Grid.Column='1' Orientation='Horizontal' VerticalAlignment='Center'>
+                                    <Button x:Name='BtnExportGearZip' Style='{StaticResource SuccessButton}' Padding='12,6.5' Margin='0,0,7,0' Content='📦 Xuất Đồ Nghề (.ZIP)'/>
+                                    <Button x:Name='BtnImportGearZip' Style='{StaticResource PrimaryButton}' Padding='12,6.5' Content='📥 Nạp Đồ Nghề (.ZIP)'/>
+                                </StackPanel>
+                            </Grid>
+
+                            <!-- Cross-Photoshop Sync Bar -->
+                            <Border Background='#0F172A' BorderBrush='#26354D' BorderThickness='1' CornerRadius='7' Padding='10,6' Margin='0,8,0,0'>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width='Auto'/>
+                                        <ColumnDefinition Width='*'/>
+                                        <ColumnDefinition Width='Auto'/>
+                                        <ColumnDefinition Width='*'/>
+                                        <ColumnDefinition Width='Auto'/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column='0' Text='🔄 Chép nhanh Đồ Nghề giữa 2 bản PS:' FontSize='11.6' FontWeight='SemiBold' Foreground='#93C5FD' VerticalAlignment='Center' Margin='0,0,8,0'/>
+                                    <ComboBox x:Name='CmbSyncPsSource' Grid.Column='1' Height='28' VerticalContentAlignment='Center'/>
+                                    <TextBlock Grid.Column='2' Text='  ➜  ' FontWeight='Bold' Foreground='#38BDF8' VerticalAlignment='Center'/>
+                                    <ComboBox x:Name='CmbSyncPsTarget' Grid.Column='3' Height='28' VerticalContentAlignment='Center' Margin='0,0,10,0'/>
+                                    <Button x:Name='BtnSyncPsNow' Grid.Column='4' Style='{StaticResource SecondaryButton}' Padding='11,4.5' Content='⚡ Đồng bộ sang ngay'/>
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Part B Header: PlayerDebugMode & Plugin Toggle Header -->
+                    <Border Grid.Row='1' Style='{StaticResource CardStyle}' Padding='12,8' Margin='0,0,0,7'>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width='*'/>
+                                <ColumnDefinition Width='Auto'/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment='Center'>
+                                <TextBlock x:Name='TxtPlayerDebugStatus' FontSize='12.5' FontWeight='Bold' Foreground='#34D399'
+                                           Text='🧩 Quản Lý Bật/Tắt Plugin &amp; Panel Mở Rộng (Tạm tắt bớt Plugin ít dùng giúp Photoshop khởi động cực nhanh)'/>
+                            </StackPanel>
+                            <StackPanel Grid.Column='1' Orientation='Horizontal' VerticalAlignment='Center'>
+                                <Button x:Name='BtnEnablePlayerDebug' Style='{StaticResource PrimaryButton}' Padding='11,5.5' FontSize='11.6' Margin='0,0,7,0'
+                                        Content='🔓 Fix lỗi Panel chưa ký số (PlayerDebugMode)'/>
+                                <Button x:Name='BtnRefreshPlugins' Style='{StaticResource SecondaryButton}' Padding='10,5.5' FontSize='11.6'
+                                        Content='🔄 Làm mới'/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- Part B List: Discovered Plugins -->
+                    <ScrollViewer Grid.Row='2' VerticalScrollBarVisibility='Auto'>
+                        <ItemsControl x:Name='PluginListControl'>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background='#172135' BorderBrush='#26354D' BorderThickness='1' CornerRadius='8' Padding='12,8' Margin='0,0,0,6'>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width='*'/>
+                                                <ColumnDefinition Width='Auto'/>
+                                                <ColumnDefinition Width='Auto'/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column='0' Margin='0,0,12,0'>
+                                                <WrapPanel Orientation='Horizontal' VerticalAlignment='Center'>
+                                                    <TextBlock Text='{Binding DisplayName}' FontSize='13' FontWeight='Bold' Foreground='#F8FAFC' Margin='0,0,8,0'/>
+                                                    <Border Background='{Binding StateBadgeBg}' CornerRadius='4' Padding='6,1.5' Margin='0,0,6,0'>
+                                                        <TextBlock Text='{Binding StateBadgeText}' Foreground='{Binding StateBadgeFg}' FontSize='9.5' FontWeight='Bold'/>
+                                                    </Border>
+                                                    <Border Background='{Binding KindBg}' CornerRadius='4' Padding='6,1.5'>
+                                                        <TextBlock Text='{Binding KindBadge}' Foreground='{Binding KindFg}' FontSize='9.5' FontWeight='Bold'/>
+                                                    </Border>
+                                                </WrapPanel>
+                                                <TextBlock Text='{Binding SubText}' FontSize='11.1' Foreground='#94A3B8' TextTrimming='CharacterEllipsis' Margin='0,2.5,0,0'/>
+                                            </StackPanel>
+
+                                            <TextBlock Grid.Column='1' Text='{Binding SizeText}' FontSize='13' FontWeight='Bold' Foreground='#38BDF8'
+                                                       VerticalAlignment='Center' Width='82' TextAlignment='Right' Margin='0,0,12,0'/>
+
+                                            <StackPanel Grid.Column='2' Orientation='Horizontal' VerticalAlignment='Center'>
+                                                <Button Content='{Binding ToggleButtonText}' Tag='PLUG_TOGGLE'
+                                                        Style='{StaticResource SecondaryButton}' Padding='10,5' FontSize='11.4' Margin='0,0,6,0'/>
+                                                <Button Content='📂 Mở' Tag='PLUG_OPEN'
+                                                        Style='{StaticResource SecondaryButton}' Padding='9,5' FontSize='11.4'/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Grid>
+            </TabItem>
+
+            <!-- ==================== TAB 4: LIGHTROOM CLASSIC ==================== -->
+            <TabItem Header='📸 4. Lightroom'>
+                <Grid Margin='11,9,11,7'>
                     <Grid.RowDefinitions>
                         <RowDefinition Height='Auto'/>
                         <RowDefinition Height='*'/>
                     </Grid.RowDefinitions>
 
-                    <Border Grid.Row='0' Style='{StaticResource CardStyle}' Margin='0,0,0,10'>
+                    <Border Grid.Row='0' Style='{StaticResource CardStyle}' Margin='0,0,0,9'>
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width='*'/>
                                 <ColumnDefinition Width='Auto'/>
                             </Grid.ColumnDefinitions>
                             <StackPanel Margin='0,0,14,0'>
-                                <TextBlock x:Name='TxtLrSummary' Text='📸 Quản Lý &amp; Tối Ưu Lightroom Classic Catalog (.lrcat)' FontSize='14' FontWeight='Bold' Foreground='#F8FAFC'/>
-                                <TextBlock FontSize='11.8' Foreground='#94A3B8' TextWrapping='Wrap' Margin='0,3,0,0'
-                                           Text='Tự động tìm các Catalog bạn dùng gần đây. Hỗ trợ gỡ lỗi kẹt file .lock sau khi cúp điện, dọn sạch thư mục Previews.lrdata phình to hàng chục GB của các job ảnh cũ (GIỮ NGUYÊN 100% thông số màu &amp; AI Mask trong .lrcat), và tỉa gọn bản Backup cũ.'/>
+                                <TextBlock x:Name='TxtLrSummary' Text='📸 Quản Lý &amp; Tối Ưu Lightroom Classic Catalog (.lrcat)' FontSize='13.6' FontWeight='Bold' Foreground='#F8FAFC'/>
+                                <TextBlock FontSize='11.6' Foreground='#94A3B8' TextWrapping='Wrap' Margin='0,3,0,0'
+                                           Text='Gỡ lỗi kẹt file .lock sau khi cúp điện, dọn sạch thư mục Previews.lrdata phình to hàng chục GB của các job ảnh cũ (GIỮ NGUYÊN 100% thông số màu &amp; AI Mask trong .lrcat), và tỉa gọn bản Backup cũ.'/>
                             </StackPanel>
                             <StackPanel Grid.Column='1' Orientation='Horizontal' VerticalAlignment='Center'>
-                                <Button x:Name='BtnLrScanFolder' Style='{StaticResource PrimaryButton}' Padding='12,7' Margin='0,0,8,0'
+                                <Button x:Name='BtnLrScanFolder' Style='{StaticResource PrimaryButton}' Padding='12,6.5' Margin='0,0,7,0'
                                         Content='📂 Quét thêm thư mục Job ảnh'/>
-                                <Button x:Name='BtnLrRefresh' Style='{StaticResource SecondaryButton}' Padding='11,7'
+                                <Button x:Name='BtnLrRefresh' Style='{StaticResource SecondaryButton}' Padding='10,6.5'
                                         Content='🔄 Làm mới'/>
                             </StackPanel>
                         </Grid>
@@ -645,41 +970,38 @@ namespace AdobeSpeedCleaner
                         <ItemsControl x:Name='LrCatalogListControl'>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Border Background='#172135' BorderBrush='#26354D' BorderThickness='1' CornerRadius='9' Padding='13,11' Margin='0,0,0,8'>
+                                    <Border Background='#172135' BorderBrush='#26354D' BorderThickness='1' CornerRadius='9' Padding='13,10' Margin='0,0,0,8'>
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width='*'/>
                                                 <ColumnDefinition Width='Auto'/>
                                                 <ColumnDefinition Width='Auto'/>
                                             </Grid.ColumnDefinitions>
-
                                             <StackPanel Grid.Column='0' Margin='0,0,12,0'>
                                                 <WrapPanel Orientation='Horizontal' VerticalAlignment='Center'>
-                                                    <TextBlock Text='{Binding CatalogName}' FontSize='14' FontWeight='Bold' Foreground='#F8FAFC' Margin='0,0,8,0'/>
-                                                    <Border Background='{Binding LockBadgeBg}' CornerRadius='4' Padding='6,2' Margin='0,0,8,0' VerticalAlignment='Center'>
-                                                        <TextBlock Text='{Binding LockBadgeText}' Foreground='{Binding LockBadgeFg}' FontSize='9.8' FontWeight='Bold'/>
+                                                    <TextBlock Text='{Binding CatalogName}' FontSize='13.6' FontWeight='Bold' Foreground='#F8FAFC' Margin='0,0,8,0'/>
+                                                    <Border Background='{Binding LockBadgeBg}' CornerRadius='4' Padding='6,1.5' Margin='0,0,8,0' VerticalAlignment='Center'>
+                                                        <TextBlock Text='{Binding LockBadgeText}' Foreground='{Binding LockBadgeFg}' FontSize='9.6' FontWeight='Bold'/>
                                                     </Border>
-                                                    <Border Background='#1E293B' CornerRadius='4' Padding='6,2' VerticalAlignment='Center'>
-                                                        <TextBlock Text='{Binding CatalogSizeText}' Foreground='#93C5FD' FontSize='10' FontWeight='SemiBold'/>
+                                                    <Border Background='#1E293B' CornerRadius='4' Padding='6,1.5' VerticalAlignment='Center'>
+                                                        <TextBlock Text='{Binding CatalogSizeText}' Foreground='#93C5FD' FontSize='9.8' FontWeight='SemiBold'/>
                                                     </Border>
                                                 </WrapPanel>
-                                                <TextBlock Text='{Binding SubInfoText}' FontSize='11.5' Foreground='#94A3B8' TextWrapping='Wrap' Margin='0,4,0,0'/>
+                                                <TextBlock Text='{Binding SubInfoText}' FontSize='11.3' Foreground='#94A3B8' TextWrapping='Wrap' Margin='0,4,0,0'/>
                                             </StackPanel>
-
-                                            <StackPanel Grid.Column='1' VerticalAlignment='Center' HorizontalAlignment='Right' Width='115' Margin='0,0,12,0'>
-                                                <TextBlock Text='Previews Cache' FontSize='10.5' Foreground='#64748B' TextAlignment='Right'/>
-                                                <TextBlock Text='{Binding PreviewsSizeText}' FontSize='14.5' FontWeight='Bold' Foreground='#38BDF8' TextAlignment='Right'/>
+                                            <StackPanel Grid.Column='1' VerticalAlignment='Center' HorizontalAlignment='Right' Width='112' Margin='0,0,12,0'>
+                                                <TextBlock Text='Previews Cache' FontSize='10.3' Foreground='#64748B' TextAlignment='Right'/>
+                                                <TextBlock Text='{Binding PreviewsSizeText}' FontSize='14.2' FontWeight='Bold' Foreground='#38BDF8' TextAlignment='Right'/>
                                             </StackPanel>
-
                                             <StackPanel Grid.Column='2' Orientation='Horizontal' VerticalAlignment='Center'>
                                                 <Button Content='🔓 Mở khóa .lock' Tag='LR_UNLOCK' IsEnabled='{Binding CanUnlock}'
-                                                        Style='{StaticResource PrimaryButton}' Padding='10,6' FontSize='11.5' Margin='0,0,6,0'/>
+                                                        Style='{StaticResource PrimaryButton}' Padding='10,6' FontSize='11.4' Margin='0,0,6,0'/>
                                                 <Button Content='🧹 Dọn Previews' Tag='LR_CLEAN_PREVIEWS' IsEnabled='{Binding CanCleanPreviews}'
-                                                        Style='{StaticResource SuccessButton}' Padding='10,6' FontSize='11.5' Margin='0,0,6,0'/>
+                                                        Style='{StaticResource SuccessButton}' Padding='10,6' FontSize='11.4' Margin='0,0,6,0'/>
                                                 <Button Content='🗂 Giữ 3 Backup mới' Tag='LR_TRIM_BACKUPS' IsEnabled='{Binding CanTrimBackups}'
-                                                        Style='{StaticResource SecondaryButton}' Padding='10,6' FontSize='11.5' Margin='0,0,6,0'/>
+                                                        Style='{StaticResource SecondaryButton}' Padding='10,6' FontSize='11.4' Margin='0,0,6,0'/>
                                                 <Button Content='📂 Mở' Tag='LR_OPEN'
-                                                        Style='{StaticResource SecondaryButton}' Padding='9,6' FontSize='11.5'/>
+                                                        Style='{StaticResource SecondaryButton}' Padding='9,6' FontSize='11.4'/>
                                             </StackPanel>
                                         </Grid>
                                     </Border>
@@ -690,27 +1012,187 @@ namespace AdobeSpeedCleaner
                 </Grid>
             </TabItem>
 
-            <!-- ==================== TAB 4: HEALTH CHECK, TURBO, SCHEDULE & RESET ==================== -->
-            <TabItem Header='🩺 4. Chẩn Đoán Máy, Turbo &amp; Tự Động Dọn'>
-                <ScrollViewer VerticalScrollBarVisibility='Auto' Padding='12,10,12,8'>
+            <!-- ==================== TAB 5: CỨU HỘ CRASH & QUICK TWEAKS ==================== -->
+            <TabItem Header='🚑 5. Fix Remove Tool &amp; Cứu Hộ'>
+                <ScrollViewer VerticalScrollBarVisibility='Auto' Padding='11,9,11,7'>
+                    <StackPanel>
+                        <!-- 0. Highlight Card: Fix Photoshop Remove Tool & CloudAI (Upgraded from Fix_RemoveTool 2026.bat) -->
+                        <Border Background='#16233B' BorderBrush='#3B82F6' BorderThickness='1.3' CornerRadius='10' Padding='14,11' Margin='0,0,0,9'>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width='*'/>
+                                    <ColumnDefinition Width='Auto'/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Margin='0,0,14,0'>
+                                    <WrapPanel Orientation='Horizontal' VerticalAlignment='Center'>
+                                        <TextBlock Text='🪄 Sửa Lỗi Remove Tool, Neural Filters &amp; CloudAI (Photoshop 2024–2026 / Beta)'
+                                                   FontSize='13.5' FontWeight='Bold' Foreground='#F8FAFC' Margin='0,0,8,0'/>
+                                        <Border Background='#064E3B' CornerRadius='4' Padding='6,1.5'>
+                                            <TextBlock Text='NÂNG CẤP TỪ FIX_REMOVETOOL.BAT • KHÔNG CẦN ADMIN' Foreground='#6EE7B7' FontSize='9.5' FontWeight='Bold'/>
+                                        </Border>
+                                    </WrapPanel>
+                                    <TextBlock FontSize='11.5' Foreground='#94A3B8' TextWrapping='Wrap' Margin='0,3,0,7'
+                                               Text='Tự động đóng Photoshop → Xóa sạch cache kẹt của Remove Tool trong UXP\PluginsStorage\PHSP &amp; CloudAI + Dọn %TEMP%\*.tmp giải phóng Scratch Disk mà KHÔNG làm mất tài khoản đăng nhập của các Plugin UXP bên thứ 3!'/>
+                                    <WrapPanel Orientation='Horizontal'>
+                                        <CheckBox x:Name='ChkRemoveToolPreserveExt' IsChecked='True' Foreground='#CBD5E1' FontSize='11.5' Margin='0,0,16,0'
+                                                  Content='Giữ nguyên tài khoản/key các Plugin UXP ngoài (External)'/>
+                                        <CheckBox x:Name='ChkRemoveToolRelaunchPs' IsChecked='True' Foreground='#CBD5E1' FontSize='11.5'
+                                                  Content='Tự động mở lại Photoshop ngay sau khi sửa xong'/>
+                                    </WrapPanel>
+                                </StackPanel>
+                                <Button x:Name='BtnFixRemoveToolNow' Grid.Column='1' Style='{StaticResource SuccessButton}' VerticalAlignment='Center'
+                                        Padding='14,8' Content='🪄 Fix Remove Tool ngay'/>
+                            </Grid>
+                        </Border>
+
+                        <!-- 1. Studio Quick Tweaks: Wacom Ink Fix & AGS Telemetry Service Locker -->
+                        <Grid Margin='0,0,0,9'>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width='*'/>
+                                <ColumnDefinition Width='10'/>
+                                <ColumnDefinition Width='*'/>
+                            </Grid.ColumnDefinitions>
+
+                            <Border Grid.Column='0' Style='{StaticResource CardStyle}'>
+                                <StackPanel>
+                                    <TextBlock Text='🖊️ Sửa Lỗi Trễ Bút Vẽ Wacom / Huion (Windows Ink Delay)' FontSize='13' FontWeight='Bold' Foreground='#F8FAFC'/>
+                                    <TextBlock x:Name='TxtWacomStatus' FontSize='11.4' Foreground='#94A3B8' TextWrapping='Wrap' Margin='0,4,0,9'
+                                               Text='Tạo cấu hình PSUserConfig.txt (UseSystemStylus 0) tắt vòng tròn giữ chuột phải gây khựng nét cọ khi chấm Retouch.'/>
+                                    <StackPanel Orientation='Horizontal'>
+                                        <Button x:Name='BtnEnableWacomFix' Style='{StaticResource PrimaryButton}' Padding='11,5.5' FontSize='11.5' Margin='0,0,7,0'
+                                                Content='🖊️ Bật Fix mượt bút Wacom'/>
+                                        <Button x:Name='BtnDisableWacomFix' Style='{StaticResource SecondaryButton}' Padding='10,5.5' FontSize='11.5'
+                                                Content='Mặc định'/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Grid.Column='2' Style='{StaticResource CardStyle}'>
+                                <StackPanel>
+                                    <TextBlock Text='🛡️ Khóa Dịch Vụ Quét Ngầm Adobe Genuine &amp; Telemetry' FontSize='13' FontWeight='Bold' Foreground='#F8FAFC'/>
+                                    <TextBlock x:Name='TxtAgsServiceStatus' FontSize='11.4' Foreground='#94A3B8' TextWrapping='Wrap' Margin='0,4,0,9'
+                                               Text='Đang kiểm tra trạng thái AGSService / AGMService / AdobeUpdateService...'/>
+                                    <Button x:Name='BtnLockAgsServices' Style='{StaticResource SecondaryButton}' HorizontalAlignment='Left' Padding='11,5.5' FontSize='11.5'
+                                            Content='🛡️ Dừng &amp; Khóa Services quét ngầm (Admin)'/>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <!-- 2. Live Adobe Process Monitor & Not Responding Killer -->
+                        <Border Style='{StaticResource CardStyle}' Margin='0,0,0,9'>
+                            <StackPanel>
+                                <Grid Margin='0,0,0,7'>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width='*'/>
+                                        <ColumnDefinition Width='Auto'/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name='TxtLiveProcSummary' Text='🛑 Giám Sát Ứng Dụng Adobe Đang Chạy &amp; Ngắt Riêng App Bị Treo (Not Responding)'
+                                               FontSize='13.2' FontWeight='Bold' Foreground='#F8FAFC' VerticalAlignment='Center'/>
+                                    <Button x:Name='BtnRefreshLiveProcs' Grid.Column='1' Style='{StaticResource SecondaryButton}' Padding='10,4.5' FontSize='11.4'
+                                            Content='🔄 Kiểm tra độ phản hồi'/>
+                                </Grid>
+                                <ItemsControl x:Name='LiveProcListControl'>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background='#0F172A' BorderBrush='#1E293B' BorderThickness='1' CornerRadius='7' Padding='10,7' Margin='0,0,0,5'>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width='*'/>
+                                                        <ColumnDefinition Width='Auto'/>
+                                                        <ColumnDefinition Width='Auto'/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column='0'>
+                                                        <WrapPanel Orientation='Horizontal' VerticalAlignment='Center'>
+                                                            <TextBlock Text='{Binding ProcessName}' FontSize='12.8' FontWeight='Bold' Foreground='#F8FAFC' Margin='0,0,8,0'/>
+                                                            <Border Background='{Binding BadgeBg}' CornerRadius='4' Padding='6,1.5'>
+                                                                <TextBlock Text='{Binding StatusBadge}' Foreground='{Binding BadgeFg}' FontSize='9.5' FontWeight='Bold'/>
+                                                            </Border>
+                                                        </WrapPanel>
+                                                        <TextBlock Text='{Binding SubTitle}' FontSize='11.1' Foreground='#94A3B8' TextTrimming='CharacterEllipsis' Margin='0,2,0,0'/>
+                                                    </StackPanel>
+                                                    <TextBlock Grid.Column='1' Text='{Binding RamText}' FontSize='12.8' FontWeight='Bold' Foreground='#FBBF24'
+                                                               VerticalAlignment='Center' Margin='12,0,12,0'/>
+                                                    <Button Grid.Column='2' Content='🛑 Buộc đóng riêng app này' Tag='KILL_SINGLE_PROC'
+                                                            Style='{StaticResource DangerButton}' Padding='10,5' FontSize='11.3' VerticalAlignment='Center'/>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 3. AutoRecover Crash File Finder -->
+                        <Border Style='{StaticResource CardStyle}'>
+                            <StackPanel>
+                                <Grid Margin='0,0,0,7'>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width='*'/>
+                                        <ColumnDefinition Width='Auto'/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock x:Name='TxtAutoRecoverSummary' Text='🚑 Tệp Cứu Hộ Khẩn Cấp Khi Văng App (AutoRecover — Photoshop / Illustrator / Premiere / AE)'
+                                                   FontSize='13.2' FontWeight='Bold' Foreground='#F8FAFC'/>
+                                        <TextBlock FontSize='11.3' Foreground='#94A3B8' Margin='0,2,0,0'
+                                                   Text='Khi phần mềm vừa bị văng ngang (Crash) mà chưa kịp Ctrl+S, bấm [💾 Cứu file ra Desktop] để lấy lại bản lưu tự động gần nhất!'/>
+                                    </StackPanel>
+                                    <Button x:Name='BtnRefreshAutoRecover' Grid.Column='1' Style='{StaticResource SecondaryButton}' Padding='10,5' FontSize='11.4' VerticalAlignment='Center'
+                                            Content='🔄 Quét lại AutoRecover'/>
+                                </Grid>
+                                <ItemsControl x:Name='AutoRecoverListControl'>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background='#0F172A' BorderBrush='#1E293B' BorderThickness='1' CornerRadius='7' Padding='10,7' Margin='0,0,0,5'>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width='*'/>
+                                                        <ColumnDefinition Width='Auto'/>
+                                                        <ColumnDefinition Width='Auto'/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column='0' Margin='0,0,10,0'>
+                                                        <TextBlock Text='{Binding FileName}' FontSize='12.6' FontWeight='Bold' Foreground='#6EE7B7'/>
+                                                        <TextBlock Text='{Binding SubInfo}' FontSize='11' Foreground='#94A3B8' TextTrimming='CharacterEllipsis' Margin='0,2,0,0'/>
+                                                    </StackPanel>
+                                                    <TextBlock Grid.Column='1' Text='{Binding SizeText}' FontSize='12.6' FontWeight='Bold' Foreground='#38BDF8'
+                                                               VerticalAlignment='Center' Margin='0,0,12,0'/>
+                                                    <StackPanel Grid.Column='2' Orientation='Horizontal' VerticalAlignment='Center'>
+                                                        <Button Content='💾 Cứu file ra Desktop' Tag='REC_SAVE_DESKTOP'
+                                                                Style='{StaticResource SuccessButton}' Padding='10,5' FontSize='11.3' Margin='0,0,6,0'/>
+                                                        <Button Content='📂 Mở vị trí' Tag='REC_OPEN_DIR'
+                                                                Style='{StaticResource SecondaryButton}' Padding='9,5' FontSize='11.3'/>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- ==================== TAB 6: CHẨN ĐOÁN, TURBO, LẬP LỊCH & AUTO-UPDATE ==================== -->
+            <TabItem Header='🩺 6. Chẩn Đoán &amp; Hệ Thống'>
+                <ScrollViewer VerticalScrollBarVisibility='Auto' Padding='11,9,11,7'>
                     <StackPanel>
                         <!-- 1. Hardware Health Check -->
-                        <Border Style='{StaticResource CardStyle}' Margin='0,0,0,10'>
+                        <Border Style='{StaticResource CardStyle}' Margin='0,0,0,9'>
                             <StackPanel>
                                 <TextBlock Text='🩺 1. Chẩn Đoán Điểm Nghẽn Phần Cứng Cho Adobe (GPU, NVMe SSD vs HDD, RAM &amp; Pagefile)'
-                                           FontSize='13.8' FontWeight='Bold' Foreground='#F8FAFC' Margin='0,0,0,8'/>
+                                           FontSize='13.4' FontWeight='Bold' Foreground='#F8FAFC' Margin='0,0,0,7'/>
                                 <ItemsControl x:Name='HealthListControl'>
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <Border Background='#0F172A' BorderBrush='#1E293B' BorderThickness='1' CornerRadius='7' Padding='10,7' Margin='0,0,0,6'>
+                                            <Border Background='#0F172A' BorderBrush='#1E293B' BorderThickness='1' CornerRadius='7' Padding='10,6.5' Margin='0,0,0,5'>
                                                 <StackPanel>
                                                     <WrapPanel Orientation='Horizontal' VerticalAlignment='Center'>
-                                                        <TextBlock Text='{Binding Title}' FontSize='12.5' FontWeight='Bold' Foreground='#E2E8F0' Margin='0,0,8,0'/>
+                                                        <TextBlock Text='{Binding Title}' FontSize='12.3' FontWeight='Bold' Foreground='#E2E8F0' Margin='0,0,8,0'/>
                                                         <Border Background='{Binding BadgeBg}' CornerRadius='4' Padding='6,1.5'>
-                                                            <TextBlock Text='{Binding StatusBadge}' Foreground='{Binding BadgeFg}' FontSize='9.8' FontWeight='Bold'/>
+                                                            <TextBlock Text='{Binding StatusBadge}' Foreground='{Binding BadgeFg}' FontSize='9.6' FontWeight='Bold'/>
                                                         </Border>
                                                     </WrapPanel>
-                                                    <TextBlock Text='{Binding Detail}' FontSize='11.5' Foreground='#94A3B8' TextWrapping='Wrap' Margin='0,3,0,0'/>
+                                                    <TextBlock Text='{Binding Detail}' FontSize='11.3' Foreground='#94A3B8' TextWrapping='Wrap' Margin='0,2.5,0,0'/>
                                                 </StackPanel>
                                             </Border>
                                         </DataTemplate>
@@ -720,56 +1202,54 @@ namespace AdobeSpeedCleaner
                         </Border>
 
                         <!-- 2. Studio Turbo Mode & Startup / Power -->
-                        <Border Style='{StaticResource CardStyle}' Margin='0,0,0,10'>
-                            <StackPanel>
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width='*'/>
-                                        <ColumnDefinition Width='Auto'/>
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel Margin='0,0,14,0'>
-                                        <TextBlock Text='🚀 2. Studio Turbo Mode &amp; Tối Ưu Khởi Động / Nguồn Điện' FontSize='13.8' FontWeight='Bold' Foreground='#F8FAFC'/>
-                                        <TextBlock x:Name='TweakStartupStatus' FontSize='11.7' Foreground='#94A3B8' TextWrapping='Wrap' Margin='0,3,0,6'
-                                                   Text='Dồn tối đa RAM &amp; xung nhịp CPU trước khi vào ca chỉnh ảnh RAW hàng loạt hoặc xuất video 4K.'/>
-                                        <CheckBox x:Name='ChkTurboStopServices' Foreground='#CBD5E1' FontSize='11.7'
-                                                  Content='Tạm dừng luôn Windows Services cập nhật/telemetry ngầm của Adobe (Hỏi quyền Admin UAC)'/>
-                                    </StackPanel>
-                                    <StackPanel Grid.Column='1' Orientation='Horizontal' VerticalAlignment='Center'>
-                                        <Button x:Name='BtnRunTurboTab' Style='{StaticResource TurboButton}' Margin='0,0,7,0' Content='🚀 Bật Turbo Mode'/>
-                                        <Button x:Name='BtnDisableStartup' Style='{StaticResource SecondaryButton}' Margin='0,0,6,0' Content='🚫 Tắt CC tự mở'/>
-                                        <Button x:Name='BtnEnableStartup' Style='{StaticResource SecondaryButton}' Margin='0,0,6,0' Content='Khôi phục'/>
-                                        <Button x:Name='BtnHighPerfPower' Style='{StaticResource SecondaryButton}' Content='🔥 Nguồn High Perf'/>
-                                    </StackPanel>
-                                </Grid>
-                            </StackPanel>
-                        </Border>
-
-                        <!-- 3. Weekly Task Scheduler Auto-Clean -->
-                        <Border Style='{StaticResource CardStyle}' Margin='0,0,0,10'>
+                        <Border Style='{StaticResource CardStyle}' Margin='0,0,0,9'>
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width='*'/>
                                     <ColumnDefinition Width='Auto'/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Margin='0,0,14,0'>
-                                    <TextBlock Text='⏰ 3. Lập Lịch Tự Động Dọn Cache An Toàn Hàng Tuần (Chạy Ẩn 100%)' FontSize='13.8' FontWeight='Bold' Foreground='#F8FAFC'/>
-                                    <TextBlock x:Name='TxtScheduleStatus' FontSize='11.7' Foreground='#94A3B8' TextWrapping='Wrap' Margin='0,3,0,0'
-                                               Text='Tự động dọn 7 mục Cache an toàn vào Chủ Nhật hàng tuần (tự nhận diện và bỏ qua nếu bạn đang mở ứng dụng Adobe).'/>
+                                    <TextBlock Text='🚀 2. Studio Turbo Mode &amp; Tối Ưu Khởi Động / Nguồn Điện' FontSize='13.4' FontWeight='Bold' Foreground='#F8FAFC'/>
+                                    <TextBlock x:Name='TweakStartupStatus' FontSize='11.5' Foreground='#94A3B8' TextWrapping='Wrap' Margin='0,3,0,5'
+                                               Text='Dồn tối đa RAM &amp; xung nhịp CPU trước khi vào ca chỉnh ảnh RAW hàng loạt hoặc xuất video 4K.'/>
+                                    <CheckBox x:Name='ChkTurboStopServices' Foreground='#CBD5E1' FontSize='11.5'
+                                              Content='Tạm dừng luôn Windows Services cập nhật/telemetry ngầm của Adobe (Hỏi quyền Admin UAC)'/>
                                 </StackPanel>
                                 <StackPanel Grid.Column='1' Orientation='Horizontal' VerticalAlignment='Center'>
-                                    <Button x:Name='BtnEnableSchedule' Style='{StaticResource PrimaryButton}' Padding='12,7' Margin='0,0,7,0'
+                                    <Button x:Name='BtnRunTurboTab' Style='{StaticResource TurboButton}' Margin='0,0,6,0' Content='🚀 Bật Turbo Mode'/>
+                                    <Button x:Name='BtnDisableStartup' Style='{StaticResource SecondaryButton}' Margin='0,0,6,0' Content='🚫 Tắt CC tự mở'/>
+                                    <Button x:Name='BtnEnableStartup' Style='{StaticResource SecondaryButton}' Margin='0,0,6,0' Content='Khôi phục'/>
+                                    <Button x:Name='BtnHighPerfPower' Style='{StaticResource SecondaryButton}' Content='🔥 Nguồn High Perf'/>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <!-- 3. Weekly Auto-Clean -->
+                        <Border Style='{StaticResource CardStyle}' Margin='0,0,0,9'>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width='*'/>
+                                    <ColumnDefinition Width='Auto'/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Margin='0,0,14,0'>
+                                    <TextBlock Text='⏰ 3. Lập Lịch Tự Động Dọn Cache An Toàn Hàng Tuần (Chạy Ẩn 100%)' FontSize='13.4' FontWeight='Bold' Foreground='#F8FAFC'/>
+                                    <TextBlock x:Name='TxtScheduleStatus' FontSize='11.5' Foreground='#94A3B8' TextWrapping='Wrap' Margin='0,3,0,0'
+                                               Text='Tự động dọn 7 mục Cache an toàn vào Chủ Nhật hàng tuần (tự nhận diện và bỏ qua nếu đang mở ứng dụng Adobe).'/>
+                                </StackPanel>
+                                <StackPanel Grid.Column='1' Orientation='Horizontal' VerticalAlignment='Center'>
+                                    <Button x:Name='BtnEnableSchedule' Style='{StaticResource PrimaryButton}' Padding='12,6.5' Margin='0,0,6,0'
                                             Content='⏰ Bật tự dọn hàng tuần'/>
-                                    <Button x:Name='BtnDisableSchedule' Style='{StaticResource SecondaryButton}' Padding='11,7'
+                                    <Button x:Name='BtnDisableSchedule' Style='{StaticResource SecondaryButton}' Padding='11,6.5'
                                             Content='Tắt lịch'/>
                                 </StackPanel>
                             </Grid>
                         </Border>
 
                         <!-- 4. Safe Preferences Reset -->
-                        <Border Style='{StaticResource CardStyle}' Margin='0,0,0,10'>
+                        <Border Style='{StaticResource CardStyle}' Margin='0,0,0,9'>
                             <StackPanel>
-                                <TextBlock Text='🔄 4. Reset Preferences An Toàn (Sửa lỗi lag UI lâu ngày — Tự động Backup .ZIP)' FontSize='13.8' FontWeight='Bold' Foreground='#F8FAFC'/>
-                                <TextBlock FontSize='11.7' Foreground='#94A3B8' TextWrapping='Wrap' Margin='0,3,0,8'
+                                <TextBlock Text='🔄 4. Reset Preferences An Toàn (Sửa lỗi lag UI lâu ngày — Tự động Backup .ZIP)' FontSize='13.4' FontWeight='Bold' Foreground='#F8FAFC'/>
+                                <TextBlock FontSize='11.5' Foreground='#94A3B8' TextWrapping='Wrap' Margin='0,3,0,7'
                                            Text='Nén sao lưu thư mục cấu hình ra file .ZIP trước, sau đó chỉ xóa file Preferences lõi — GIỮ NGUYÊN 100% Action, Brush, Preset, Workspace và Phím tắt!'/>
                                 <Grid>
                                     <Grid.ColumnDefinitions>
@@ -777,7 +1257,7 @@ namespace AdobeSpeedCleaner
                                         <ColumnDefinition Width='Auto'/>
                                         <ColumnDefinition Width='Auto'/>
                                     </Grid.ColumnDefinitions>
-                                    <ComboBox x:Name='CmbPrefApps' Grid.Column='0' Height='33' VerticalContentAlignment='Center' Margin='0,0,10,0'/>
+                                    <ComboBox x:Name='CmbPrefApps' Grid.Column='0' Height='32' VerticalContentAlignment='Center' Margin='0,0,10,0'/>
                                     <Button x:Name='BtnResetPrefs' Grid.Column='1' Style='{StaticResource PrimaryButton}' Padding='13,6' Margin='0,0,8,0'
                                             Content='🔄 Sao lưu ZIP &amp; Reset mượt'/>
                                     <Button x:Name='BtnOpenBackupFolder' Grid.Column='2' Style='{StaticResource SecondaryButton}' Padding='11,6'
@@ -786,20 +1266,23 @@ namespace AdobeSpeedCleaner
                             </StackPanel>
                         </Border>
 
-                        <!-- 5. Session Log & Privacy Telemetry Toggle -->
+                        <!-- 5. Session Log, Auto-Update Check & Privacy Telemetry -->
                         <Border Style='{StaticResource CardStyle}'>
                             <StackPanel>
                                 <Grid Margin='0,0,0,6'>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width='Auto'/>
+                                        <ColumnDefinition Width='Auto'/>
                                         <ColumnDefinition Width='*'/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Text='NHẬT KÝ THAO TÁC TRONG PHIÊN' FontSize='10.8' FontWeight='Bold' Foreground='#94A3B8' VerticalAlignment='Center'/>
-                                    <CheckBox x:Name='ChkTelemetryEnabled' Grid.Column='1' HorizontalAlignment='Right' Foreground='#94A3B8' FontSize='11.2'
+                                    <TextBlock Text='NHẬT KÝ THAO TÁC (v2.5.0)' FontSize='10.8' FontWeight='Bold' Foreground='#94A3B8' VerticalAlignment='Center' Margin='0,0,12,0'/>
+                                    <Button x:Name='BtnCheckUpdateManual' Grid.Column='1' Style='{StaticResource SecondaryButton}' Padding='9,3.5' FontSize='11'
+                                            Content='🔄 Kiểm tra bản cập nhật GitHub'/>
+                                    <CheckBox x:Name='ChkTelemetryEnabled' Grid.Column='2' HorizontalAlignment='Right' VerticalAlignment='Center' Foreground='#94A3B8' FontSize='11'
                                               Content='Gửi thống kê lượt mở ứng dụng ẩn danh (SHA-256) về DIP Studio'/>
                                 </Grid>
-                                <TextBox x:Name='LogBox' Height='95' IsReadOnly='True' TextWrapping='Wrap' VerticalScrollBarVisibility='Auto'
-                                         Background='#0B1120' Foreground='#A7F3D0' BorderBrush='#1E293B' FontFamily='Consolas' FontSize='11.8' Padding='8'/>
+                                <TextBox x:Name='LogBox' Height='85' IsReadOnly='True' TextWrapping='Wrap' VerticalScrollBarVisibility='Auto'
+                                         Background='#0B1120' Foreground='#A7F3D0' BorderBrush='#1E293B' FontFamily='Consolas' FontSize='11.6' Padding='8'/>
                             </StackPanel>
                         </Border>
                     </StackPanel>
@@ -808,14 +1291,14 @@ namespace AdobeSpeedCleaner
         </TabControl>
 
         <!-- FOOTER ACTION BAR -->
-        <Grid Grid.Row='4' Margin='0,11,0,0'>
+        <Grid Grid.Row='4' Margin='0,10,0,0'>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width='*'/>
                 <ColumnDefinition Width='Auto'/>
             </Grid.ColumnDefinitions>
 
             <StackPanel Grid.Column='0' VerticalAlignment='Center' Margin='0,0,14,0'>
-                <TextBlock x:Name='StatusText' Text='Đang khởi tạo Adobe Speed Cleaner Pro v2.0...' FontSize='12.3' Foreground='#CBD5E1' Margin='0,0,0,5'/>
+                <TextBlock x:Name='StatusText' Text='Đang khởi tạo Adobe Speed Cleaner Pro v2.5...' FontSize='12.2' Foreground='#CBD5E1' Margin='0,0,0,5'/>
                 <ProgressBar x:Name='ProgressBar' Height='5' Background='#1E293B' Foreground='#3B82F6' BorderThickness='0' Minimum='0' Maximum='100' Value='0'/>
             </StackPanel>
 
@@ -833,6 +1316,8 @@ namespace AdobeSpeedCleaner
 
         private void BindControls()
         {
+            _btnHeaderUpdate = (Button)Window.FindName("BtnHeaderUpdate");
+            _btnMinimizeTray = (Button)Window.FindName("BtnMinimizeTray");
             _btnTurboHeader = (Button)Window.FindName("BtnTurboHeader");
             _btnQuickKillRam = (Button)Window.FindName("BtnQuickKillRam");
             _kpiSelectedSize = (TextBlock)Window.FindName("KpiSelectedSize");
@@ -854,16 +1339,46 @@ namespace AdobeSpeedCleaner
             _mainTabControl = (TabControl)Window.FindName("MainTabControl");
             _categoryListControl = (ItemsControl)Window.FindName("CategoryListControl");
             _junctionListControl = (ItemsControl)Window.FindName("JunctionListControl");
+            _pluginListControl = (ItemsControl)Window.FindName("PluginListControl");
             _lrCatalogListControl = (ItemsControl)Window.FindName("LrCatalogListControl");
+            _autoRecoverListControl = (ItemsControl)Window.FindName("AutoRecoverListControl");
+            _liveProcListControl = (ItemsControl)Window.FindName("LiveProcListControl");
             _healthListControl = (ItemsControl)Window.FindName("HealthListControl");
 
             _cmbTargetDrives = (ComboBox)Window.FindName("CmbTargetDrives");
             _chkCleanOldStubs = (CheckBox)Window.FindName("ChkCleanOldStubs");
             _txtJunctionSummary = (TextBlock)Window.FindName("TxtJunctionSummary");
 
+            _txtGearSummary = (TextBlock)Window.FindName("TxtGearSummary");
+            _chkGearAcr = (CheckBox)Window.FindName("ChkGearAcr");
+            _chkGearPs = (CheckBox)Window.FindName("ChkGearPs");
+            _chkGearLuts = (CheckBox)Window.FindName("ChkGearLuts");
+            _chkGearPlugins = (CheckBox)Window.FindName("ChkGearPlugins");
+            _btnExportGearZip = (Button)Window.FindName("BtnExportGearZip");
+            _btnImportGearZip = (Button)Window.FindName("BtnImportGearZip");
+            _cmbSyncPsSource = (ComboBox)Window.FindName("CmbSyncPsSource");
+            _cmbSyncPsTarget = (ComboBox)Window.FindName("CmbSyncPsTarget");
+            _btnSyncPsNow = (Button)Window.FindName("BtnSyncPsNow");
+            _txtPlayerDebugStatus = (TextBlock)Window.FindName("TxtPlayerDebugStatus");
+            _btnEnablePlayerDebug = (Button)Window.FindName("BtnEnablePlayerDebug");
+            _btnRefreshPlugins = (Button)Window.FindName("BtnRefreshPlugins");
+
             _btnLrScanFolder = (Button)Window.FindName("BtnLrScanFolder");
             _btnLrRefresh = (Button)Window.FindName("BtnLrRefresh");
             _txtLrSummary = (TextBlock)Window.FindName("TxtLrSummary");
+
+            _chkRemoveToolPreserveExt = (CheckBox)Window.FindName("ChkRemoveToolPreserveExt");
+            _chkRemoveToolRelaunchPs = (CheckBox)Window.FindName("ChkRemoveToolRelaunchPs");
+            _btnFixRemoveToolNow = (Button)Window.FindName("BtnFixRemoveToolNow");
+            _txtLiveProcSummary = (TextBlock)Window.FindName("TxtLiveProcSummary");
+            _btnRefreshLiveProcs = (Button)Window.FindName("BtnRefreshLiveProcs");
+            _txtAutoRecoverSummary = (TextBlock)Window.FindName("TxtAutoRecoverSummary");
+            _btnRefreshAutoRecover = (Button)Window.FindName("BtnRefreshAutoRecover");
+            _txtWacomStatus = (TextBlock)Window.FindName("TxtWacomStatus");
+            _btnEnableWacomFix = (Button)Window.FindName("BtnEnableWacomFix");
+            _btnDisableWacomFix = (Button)Window.FindName("BtnDisableWacomFix");
+            _txtAgsServiceStatus = (TextBlock)Window.FindName("TxtAgsServiceStatus");
+            _btnLockAgsServices = (Button)Window.FindName("BtnLockAgsServices");
 
             _chkTurboStopServices = (CheckBox)Window.FindName("ChkTurboStopServices");
             _btnRunTurboTab = (Button)Window.FindName("BtnRunTurboTab");
@@ -877,6 +1392,7 @@ namespace AdobeSpeedCleaner
             _cmbPrefApps = (ComboBox)Window.FindName("CmbPrefApps");
             _btnResetPrefs = (Button)Window.FindName("BtnResetPrefs");
             _btnOpenBackupFolder = (Button)Window.FindName("BtnOpenBackupFolder");
+            _btnCheckUpdateManual = (Button)Window.FindName("BtnCheckUpdateManual");
             _chkTelemetryEnabled = (CheckBox)Window.FindName("ChkTelemetryEnabled");
             _logBox = (TextBox)Window.FindName("LogBox");
 
@@ -888,15 +1404,24 @@ namespace AdobeSpeedCleaner
 
             _categoryListControl.ItemsSource = _categories;
             _junctionListControl.ItemsSource = _junctionItems;
+            _pluginListControl.ItemsSource = _pluginItems;
             _lrCatalogListControl.ItemsSource = _lrCatalogs;
+            _autoRecoverListControl.ItemsSource = _autoRecoverItems;
+            _liveProcListControl.ItemsSource = _liveProcessItems;
             _healthListControl.ItemsSource = _healthItems;
 
-            // Delegated button click handlers for DataTemplates
+            // Delegated list item button events
             _categoryListControl.AddHandler(Button.ClickEvent, new RoutedEventHandler(OnCategoryItemButtonClick));
             _junctionListControl.AddHandler(Button.ClickEvent, new RoutedEventHandler(OnJunctionItemButtonClick));
+            _pluginListControl.AddHandler(Button.ClickEvent, new RoutedEventHandler(OnPluginItemButtonClick));
             _lrCatalogListControl.AddHandler(Button.ClickEvent, new RoutedEventHandler(OnLrCatalogItemButtonClick));
+            _autoRecoverListControl.AddHandler(Button.ClickEvent, new RoutedEventHandler(OnAutoRecoverItemButtonClick));
+            _liveProcListControl.AddHandler(Button.ClickEvent, new RoutedEventHandler(OnLiveProcItemButtonClick));
 
-            // Footer & Header buttons
+            // Header & Footer actions
+            _btnMinimizeTray.Click += delegate { MinimizeToTray(); };
+            _btnHeaderUpdate.Click += delegate { PromptAndApplyUpdate(); };
+            _btnCheckUpdateManual.Click += delegate { CheckUpdateInBackgroundAsync(true); };
             _btnScan.Click += delegate { StartFullScanAsync(); };
             _btnSelectSafe.Click += delegate { SelectSafeDefaults(); };
             _btnCleanNow.Click += delegate { StartCleaningAsync(); };
@@ -904,11 +1429,57 @@ namespace AdobeSpeedCleaner
             _btnTurboHeader.Click += delegate { ExecuteStudioTurboMode(false); };
             _btnRunTurboTab.Click += delegate { ExecuteStudioTurboMode(_chkTurboStopServices.IsChecked == true); };
 
-            // Lightroom buttons
+            // Tab 3: Gear & Plugins
+            _btnExportGearZip.Click += delegate { HandleExportGearZip(); };
+            _btnImportGearZip.Click += delegate { HandleImportGearZip(); };
+            _btnSyncPsNow.Click += delegate { HandleSyncBetweenPhotoshops(); };
+            _btnEnablePlayerDebug.Click += delegate
+            {
+                string msg = GearAndPluginService.EnablePlayerDebugModeAllVersions();
+                AppendLog(msg);
+                UpdatePlayerDebugHeaderUI();
+                MessageBox.Show(Window, msg, "Mở khóa chữ ký CEP Panel", MessageBoxButton.OK, MessageBoxImage.Information);
+            };
+            _btnRefreshPlugins.Click += delegate { RefreshPluginsAndGearAsync(); };
+
+            // Tab 4: Lightroom
             _btnLrScanFolder.Click += delegate { BrowseAndScanLrFolder(); };
             _btnLrRefresh.Click += delegate { RefreshLightroomCatalogsAsync(); };
 
-            // Startup, Power & Schedule buttons
+            // Tab 5: Remove Tool Fixer, Rescue & Quick Tweaks
+            _btnFixRemoveToolNow.Click += delegate { HandleFixRemoveToolClick(); };
+            _btnRefreshLiveProcs.Click += delegate { RefreshRescueTabUI(); };
+            _btnRefreshAutoRecover.Click += delegate { RefreshRescueTabUI(); };
+            _btnEnableWacomFix.Click += delegate
+            {
+                string msg = RescueAndTweaksService.SetWacomWindowsInkFix(true);
+                AppendLog(msg);
+                RefreshRescueTabUI();
+                MessageBox.Show(Window, msg, "Tối ưu bút vẽ Wacom / Huion", MessageBoxButton.OK, MessageBoxImage.Information);
+            };
+            _btnDisableWacomFix.Click += delegate
+            {
+                string msg = RescueAndTweaksService.SetWacomWindowsInkFix(false);
+                AppendLog(msg);
+                RefreshRescueTabUI();
+                MessageBox.Show(Window, msg, "Khôi phục mặc định Windows Ink", MessageBoxButton.OK, MessageBoxImage.Information);
+            };
+            _btnLockAgsServices.Click += delegate
+            {
+                try
+                {
+                    string msg = RescueAndTweaksService.DisableAdobeTelemetryServicesAdmin();
+                    AppendLog(msg);
+                    RefreshRescueTabUI();
+                    MessageBox.Show(Window, msg, "Khóa Services quét ngầm Adobe", MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(Window, "Không thể khóa Services (cần bấm Yes ở hộp thoại quyền Admin): " + ex.Message, "Thông báo", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+            };
+
+            // Tab 6: Startup, Power, Schedule, Reset & Telemetry
             _btnDisableStartup.Click += delegate
             {
                 string msg = CleanerEngine.ToggleAdobeStartup(false);
@@ -930,7 +1501,6 @@ namespace AdobeSpeedCleaner
                 RefreshSystemStatusAndHealthAsync();
                 MessageBox.Show(Window, msg, "Chế độ nguồn CPU", MessageBoxButton.OK, MessageBoxImage.Information);
             };
-
             _btnEnableSchedule.Click += delegate
             {
                 string exePath = Assembly.GetExecutingAssembly().Location;
@@ -970,11 +1540,491 @@ namespace AdobeSpeedCleaner
 
         private void OnWindowLoaded(object sender, RoutedEventArgs e)
         {
-            AppendLog("Khởi động Adobe Speed Cleaner Pro v2.0 thành công.");
+            AppendLog("Khởi động Adobe Speed Cleaner Pro v2.5.0 thành công.");
             TelemetryService.TrackAppOpenAsync();
             LoadPrefAppsDropdown();
             StartFullScanAsync();
+            CheckUpdateInBackgroundAsync(false);
         }
+
+        // =========================================================================
+        // AUTO-UPDATE CHECK & 1-CLICK APPLY
+        // =========================================================================
+
+        private void CheckUpdateInBackgroundAsync(bool manualNotify)
+        {
+            Task.Run(delegate
+            {
+                try
+                {
+                    GitHubUpdateInfo info = RescueAndTweaksService.CheckForGitHubUpdate();
+                    Window.Dispatcher.Invoke(new Action(delegate
+                    {
+                        _latestUpdateInfo = info;
+                        if (info.HasNewerVersion)
+                        {
+                            _btnHeaderUpdate.Content = "✨ Có bản mới " + info.LatestTag + " — Cập nhật 1 chạm";
+                            _btnHeaderUpdate.Visibility = Visibility.Visible;
+                            AppendLog("✨ Phát hiện phiên bản mới trên GitHub: " + info.LatestTag);
+                            if (manualNotify) PromptAndApplyUpdate();
+                        }
+                        else if (manualNotify)
+                        {
+                            MessageBox.Show(Window,
+                                "Bạn đang sử dụng phiên bản mới nhất (v" + RescueAndTweaksService.CurrentAppVersion + ")!",
+                                "Kiểm tra cập nhật", MessageBoxButton.OK, MessageBoxImage.Information);
+                        }
+                    }));
+                }
+                catch (Exception ex)
+                {
+                    if (manualNotify)
+                    {
+                        Window.Dispatcher.Invoke(new Action(delegate
+                        {
+                            MessageBox.Show(Window, "Không thể kết nối GitHub Releases: " + ex.Message, "Kiểm tra cập nhật", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        }));
+                    }
+                }
+            });
+        }
+
+        private void PromptAndApplyUpdate()
+        {
+            if (_latestUpdateInfo == null || !_latestUpdateInfo.HasNewerVersion) return;
+
+            string q = string.Format("Đã có phiên bản mới [{0}] trên GitHub Releases (Bản hiện tại: v{1}).\n\nBạn có muốn tự động tải về, xác thực chữ ký SHA-256 và khởi động lại sang bản mới ngay không?",
+                _latestUpdateInfo.LatestTag, RescueAndTweaksService.CurrentAppVersion);
+            if (MessageBox.Show(Window, q, "Cập nhật tự động 1 chạm", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                return;
+
+            SetBusy(true, "Đang tải bản cập nhật " + _latestUpdateInfo.LatestTag + "...");
+            _progressBar.IsIndeterminate = false;
+            _progressBar.Value = 5;
+
+            GitHubUpdateInfo targetInfo = _latestUpdateInfo;
+            Task.Run(delegate
+            {
+                try
+                {
+                    RescueAndTweaksService.DownloadAndApplySelfUpdate(targetInfo, delegate(int pct, string msg)
+                    {
+                        Window.Dispatcher.BeginInvoke(new Action(delegate
+                        {
+                            _progressBar.Value = Math.Max(5, Math.Min(99, pct));
+                            _statusText.Text = msg;
+                        }));
+                    });
+
+                    Window.Dispatcher.Invoke(new Action(delegate
+                    {
+                        DisposeTray();
+                        Application.Current.Shutdown();
+                    }));
+                }
+                catch (Exception ex)
+                {
+                    Window.Dispatcher.Invoke(new Action(delegate
+                    {
+                        SetBusy(false, "Lỗi cập nhật: " + ex.Message);
+                        MessageBox.Show(Window, "Cập nhật thất bại: " + ex.Message, "Lỗi", MessageBoxButton.OK, MessageBoxImage.Error);
+                    }));
+                }
+            });
+        }
+
+        // =========================================================================
+        // TAB 3 HANDLERS: GEAR BACKUP/RESTORE/SYNC & PLUGIN MANAGER
+        // =========================================================================
+
+        private void UpdatePlayerDebugHeaderUI()
+        {
+            bool debugOn = GearAndPluginService.IsPlayerDebugModeEnabled();
+            int enabledCnt = _pluginItems.Count(x => x.IsEnabled);
+            int disabledCnt = _pluginItems.Count(x => !x.IsEnabled);
+
+            _txtPlayerDebugStatus.Text = string.Format("🧩 Phát hiện {0} Plugin/Panel ({1} đang bật, {2} tạm tắt)  •  Chữ ký CEP PlayerDebugMode: {3}",
+                _pluginItems.Count, enabledCnt, disabledCnt,
+                debugOn ? "✔ ĐÃ MỞ KHÓA (CSXS 7–27)" : "⚠ CHƯA MỞ (Nên bấm nút bên phải)");
+            _txtPlayerDebugStatus.Foreground = (Brush)new BrushConverter().ConvertFromString(debugOn ? "#34D399" : "#FBBF24");
+        }
+
+        private void ApplyGearSummaryToUI(GearBackupSummary gear)
+        {
+            long totalGear = gear.CameraRawPresetsBytes + gear.PhotoshopGearBytes + gear.LutsBytes + gear.UserPluginsBytes;
+            _txtGearSummary.Text = string.Format("🎒 Sao Lưu Đồ Nghề Adobe (Tổng phát hiện ~{0}: Preset ACR/LR {1} • PS {2} • LUTs {3} • Plugins {4})",
+                FormatUtils.FormatBytes(totalGear),
+                FormatUtils.FormatBytes(gear.CameraRawPresetsBytes),
+                FormatUtils.FormatBytes(gear.PhotoshopGearBytes),
+                FormatUtils.FormatBytes(gear.LutsBytes),
+                FormatUtils.FormatBytes(gear.UserPluginsBytes));
+
+            _cmbSyncPsSource.ItemsSource = gear.InstalledPhotoshopNames;
+            _cmbSyncPsTarget.ItemsSource = gear.InstalledPhotoshopNames;
+            if (gear.InstalledPhotoshopNames.Count >= 2)
+            {
+                _cmbSyncPsSource.SelectedIndex = 0;
+                _cmbSyncPsTarget.SelectedIndex = gear.InstalledPhotoshopNames.Count - 1;
+                _btnSyncPsNow.IsEnabled = true;
+            }
+            else if (gear.InstalledPhotoshopNames.Count == 1)
+            {
+                _cmbSyncPsSource.SelectedIndex = 0;
+                _cmbSyncPsTarget.SelectedIndex = 0;
+                _btnSyncPsNow.IsEnabled = false;
+            }
+            else
+            {
+                _btnSyncPsNow.IsEnabled = false;
+            }
+        }
+
+        private void RefreshPluginsAndGearAsync()
+        {
+            Task.Run(delegate
+            {
+                List<AdobePluginItem> plugs = GearAndPluginService.DiscoverThirdPartyPlugins();
+                GearBackupSummary gear = GearAndPluginService.InspectUserGear();
+                Window.Dispatcher.Invoke(new Action(delegate
+                {
+                    _pluginItems.Clear();
+                    foreach (AdobePluginItem p in plugs) _pluginItems.Add(p);
+                    ApplyGearSummaryToUI(gear);
+                    UpdatePlayerDebugHeaderUI();
+                }));
+            });
+        }
+
+        private void OnPluginItemButtonClick(object sender, RoutedEventArgs e)
+        {
+            Button btn = e.OriginalSource as Button;
+            if (btn == null || !(btn.Tag is string)) return;
+            AdobePluginItem item = btn.DataContext as AdobePluginItem;
+            if (item == null) return;
+
+            string action = (string)btn.Tag;
+            if (action == "PLUG_OPEN")
+            {
+                OpenExplorerPath(item.IsDirectory ? item.CurrentPath : Path.GetDirectoryName(item.CurrentPath));
+            }
+            else if (action == "PLUG_TOGGLE")
+            {
+                try
+                {
+                    string msg = GearAndPluginService.TogglePluginState(item);
+                    AppendLog(msg);
+                    UpdatePlayerDebugHeaderUI();
+                    _statusText.Text = msg;
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(Window, ex.Message, "Không thể bật/tắt Plugin", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+            }
+        }
+
+        private void HandleExportGearZip()
+        {
+            if (_isBusy) return;
+            bool incAcr = _chkGearAcr.IsChecked == true;
+            bool incPs = _chkGearPs.IsChecked == true;
+            bool incLuts = _chkGearLuts.IsChecked == true;
+            bool incPlugs = _chkGearPlugins.IsChecked == true;
+
+            if (!incAcr && !incPs && !incLuts && !incPlugs)
+            {
+                MessageBox.Show(Window, "Vui lòng tích chọn ít nhất 1 nhóm Đồ Nghề để đóng gói!", "Thông báo", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            Microsoft.Win32.SaveFileDialog dlg = new Microsoft.Win32.SaveFileDialog
+            {
+                Title = "Chọn nơi lưu gói Đồ Nghề Adobe (.ZIP)",
+                Filter = "Gói Đồ Nghề Adobe (*.zip)|*.zip",
+                FileName = string.Format("DoNghe_Adobe_{0}_{1:yyyyMMdd}.zip", Environment.MachineName, DateTime.Now)
+            };
+            if (dlg.ShowDialog(Window) != true) return;
+
+            string outZip = dlg.FileName;
+            SetBusy(true, "Đang đóng gói trọn bộ Đồ Nghề Adobe ra tệp .ZIP...");
+            _progressBar.IsIndeterminate = false;
+            _progressBar.Value = 5;
+
+            Task.Run(delegate
+            {
+                try
+                {
+                    string msg = GearAndPluginService.ExportGearBundleZip(outZip, incAcr, incPs, incLuts, incPlugs, delegate(int pct, string pText)
+                    {
+                        Window.Dispatcher.BeginInvoke(new Action(delegate
+                        {
+                            _progressBar.Value = pct;
+                            _statusText.Text = pText;
+                        }));
+                    });
+
+                    Window.Dispatcher.Invoke(new Action(delegate
+                    {
+                        AppendLog("📦 Đã xuất gói Đồ Nghề: " + outZip);
+                        SetBusy(false, "Đã đóng gói Đồ Nghề Adobe thành công!");
+                        UpdateSelectedTotalsUI();
+                        MessageBox.Show(Window, msg, "Xuất gói Đồ Nghề hoàn tất", MessageBoxButton.OK, MessageBoxImage.Information);
+                    }));
+                }
+                catch (Exception ex)
+                {
+                    Window.Dispatcher.Invoke(new Action(delegate
+                    {
+                        SetBusy(false, "Lỗi xuất Đồ Nghề: " + ex.Message);
+                        UpdateSelectedTotalsUI();
+                        MessageBox.Show(Window, "Lỗi khi đóng gói: " + ex.Message, "Lỗi", MessageBoxButton.OK, MessageBoxImage.Error);
+                    }));
+                }
+            });
+        }
+
+        private void HandleImportGearZip()
+        {
+            if (_isBusy) return;
+
+            SystemStatusSummary sys = CleanerEngine.GetSystemStatus();
+            if (sys.RunningCreativeApps.Count > 0)
+            {
+                MessageBox.Show(Window,
+                    "Vui lòng đóng các phần mềm Adobe đang mở (" + string.Join(", ", sys.RunningCreativeApps.ToArray()) + ") trước khi nạp Đồ Nghề để tránh bị ghi đè!",
+                    "Cần đóng ứng dụng Adobe trước", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            Microsoft.Win32.OpenFileDialog dlg = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = "Chọn tệp .ZIP gói Đồ Nghề Adobe cần nạp",
+                Filter = "Gói Đồ Nghề Adobe (*.zip)|*.zip"
+            };
+            if (dlg.ShowDialog(Window) != true) return;
+
+            string zipPath = dlg.FileName;
+            string targetPs = _cmbSyncPsTarget.SelectedItem as string;
+
+            SetBusy(true, "Đang giải nén & nạp Đồ Nghề Adobe...");
+            _progressBar.IsIndeterminate = false;
+            _progressBar.Value = 10;
+
+            Task.Run(delegate
+            {
+                try
+                {
+                    string msg = GearAndPluginService.ImportGearBundleZip(zipPath, targetPs, delegate(int pct, string pText)
+                    {
+                        Window.Dispatcher.BeginInvoke(new Action(delegate
+                        {
+                            _progressBar.Value = pct;
+                            _statusText.Text = pText;
+                        }));
+                    });
+
+                    Window.Dispatcher.Invoke(new Action(delegate
+                    {
+                        AppendLog("📥 " + msg);
+                        SetBusy(false, msg);
+                        UpdateSelectedTotalsUI();
+                        RefreshPluginsAndGearAsync();
+                        MessageBox.Show(Window, msg, "Nạp Đồ Nghề hoàn tất", MessageBoxButton.OK, MessageBoxImage.Information);
+                    }));
+                }
+                catch (Exception ex)
+                {
+                    Window.Dispatcher.Invoke(new Action(delegate
+                    {
+                        SetBusy(false, "Lỗi nạp Đồ Nghề: " + ex.Message);
+                        UpdateSelectedTotalsUI();
+                        MessageBox.Show(Window, ex.Message, "Không thể nạp gói Đồ Nghề", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    }));
+                }
+            });
+        }
+
+        private void HandleSyncBetweenPhotoshops()
+        {
+            string srcPs = _cmbSyncPsSource.SelectedItem as string;
+            string dstPs = _cmbSyncPsTarget.SelectedItem as string;
+            if (string.IsNullOrEmpty(srcPs) || string.IsNullOrEmpty(dstPs)) return;
+
+            if (string.Equals(srcPs, dstPs, StringComparison.OrdinalIgnoreCase))
+            {
+                MessageBox.Show(Window, "Vui lòng chọn 2 phiên bản Photoshop khác nhau (ví dụ từ Photoshop 2021 sang Photoshop 2026)!", "Thông báo", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            if (MessageBox.Show(Window,
+                string.Format("Đồng bộ toàn bộ Action, Brush, Preset, Workspace và Phím tắt từ:\n\n[{0}]  ➜  [{1}]\n\n(Hãy đảm bảo bạn đã đóng {1} trước khi đồng bộ). Tiếp tục?", srcPs, dstPs),
+                "Xác nhận đồng bộ Đồ Nghề Photoshop", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                return;
+
+            try
+            {
+                string msg = GearAndPluginService.SyncGearBetweenPhotoshopVersions(srcPs, dstPs);
+                AppendLog(msg);
+                MessageBox.Show(Window, msg, "Đồng bộ thành công", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(Window, ex.Message, "Lỗi đồng bộ", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        // =========================================================================
+        // TAB 5 HANDLERS: REMOVE TOOL FIXER, CRASH RESCUE & WACOM TWEAKS
+        // =========================================================================
+
+        private void HandleFixRemoveToolClick()
+        {
+            if (_isBusy) return;
+
+            bool preserveExt = _chkRemoveToolPreserveExt.IsChecked == true;
+            bool relaunchPs = _chkRemoveToolRelaunchPs.IsChecked == true;
+
+            string q = string.Format(
+                "Bạn sắp chạy quy trình sửa lỗi Remove Tool, Neural Filters & CloudAI cho Photoshop:\n\n" +
+                "1. Tự động đóng Photoshop.exe đang mở (hãy lưu file PSD đang làm dở trước!).\n" +
+                "2. Dọn sạch bộ đệm UXP\\PluginsStorage\\PHSP{0} & thư mục Settings\\CloudAI.\n" +
+                "3. Dọn sạch tệp tạm %TEMP%\\*.tmp giải phóng Scratch Disk.{1}\n\n" +
+                "Tiếp tục sửa ngay?",
+                preserveExt ? " (Giữ nguyên đăng nhập Plugin ngoài)" : " (Xóa trắng toàn bộ giống file .bat gốc)",
+                relaunchPs ? "\n4. Tự động mở lại Photoshop ngay sau khi hoàn tất." : "");
+
+            if (MessageBox.Show(Window, q, "Xác nhận sửa lỗi Remove Tool & AI Photoshop", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                return;
+
+            SetBusy(true, "Đang sửa lỗi Remove Tool, CloudAI & dọn Scratch Disk...");
+            Task.Run(delegate
+            {
+                try
+                {
+                    long freed;
+                    string report = RescueAndTweaksService.FixPhotoshopRemoveToolAndAiCache(preserveExt, relaunchPs, out freed);
+                    SystemStatusSummary sys = CleanerEngine.GetSystemStatus();
+
+                    Window.Dispatcher.Invoke(new Action(delegate
+                    {
+                        AppendLog("🪄 Đã sửa lỗi Remove Tool & CloudAI (giải phóng " + FormatUtils.FormatBytes(freed) + ").");
+                        ApplySystemStatusToUI(sys);
+                        RefreshRescueTabUI();
+                        SetBusy(false, "🪄 Đã sửa xong lỗi Remove Tool & CloudAI Photoshop!");
+                        UpdateSelectedTotalsUI();
+                        MessageBox.Show(Window, report, "Sửa lỗi Remove Tool hoàn tất", MessageBoxButton.OK, MessageBoxImage.Information);
+                    }));
+                }
+                catch (Exception ex)
+                {
+                    Window.Dispatcher.Invoke(new Action(delegate
+                    {
+                        SetBusy(false, "Lỗi khi sửa Remove Tool: " + ex.Message);
+                        UpdateSelectedTotalsUI();
+                        MessageBox.Show(Window, "Có lỗi xảy ra: " + ex.Message, "Lỗi", MessageBoxButton.OK, MessageBoxImage.Error);
+                    }));
+                }
+            });
+        }
+
+        private void RefreshRescueTabUI()
+        {
+            Task.Run(delegate
+            {
+                List<LiveAdobeProcessItem> procs = RescueAndTweaksService.GetLiveRunningAdobeApps();
+                List<AutoRecoverFileItem> recs = RescueAndTweaksService.FindCrashAutoRecoverFiles();
+                bool wacomOn = RescueAndTweaksService.IsWacomWindowsInkFixApplied();
+                bool agsRunning;
+                string agsText = RescueAndTweaksService.GetAdobeBackgroundServicesStatusText(out agsRunning);
+
+                Window.Dispatcher.Invoke(new Action(delegate
+                {
+                    _liveProcessItems.Clear();
+                    foreach (LiveAdobeProcessItem p in procs) _liveProcessItems.Add(p);
+
+                    int hungCnt = procs.Count(x => !x.IsResponding);
+                    _txtLiveProcSummary.Text = procs.Count == 0
+                        ? "🛑 Giám Sát Ứng Dụng Adobe: Hiện không có phần mềm đồ họa Adobe nào đang mở."
+                        : string.Format("🛑 Đang mở {0} ứng dụng Adobe{1}",
+                            procs.Count,
+                            hungCnt > 0 ? string.Format(" — 🚨 PHÁT HIỆN {0} APP ĐANG BỊ TREO (NOT RESPONDING)!", hungCnt) : " (Tất cả đều phản hồi mượt).");
+
+                    _autoRecoverItems.Clear();
+                    foreach (AutoRecoverFileItem r in recs) _autoRecoverItems.Add(r);
+                    _txtAutoRecoverSummary.Text = recs.Count > 0
+                        ? string.Format("🚑 Phát hiện {0} tệp cứu hộ AutoRecover / Auto-Save gần nhất:", recs.Count)
+                        : "🚑 Tệp Cứu Hộ Khẩn Cấp (AutoRecover): Hiện không có tệp crash nào bị kẹt.";
+
+                    _txtWacomStatus.Text = wacomOn
+                        ? "✔ ĐANG BẬT cấu hình mượt bút Wacom/Huion (UseSystemStylus 0) trên toàn bộ phiên bản Photoshop."
+                        : "Trạng thái: Đang dùng Windows Ink mặc định (Bấm bật nếu dùng bảng vẽ Wacom/Huion bị vòng tròn trễ nét cọ).";
+                    _txtWacomStatus.Foreground = (Brush)new BrushConverter().ConvertFromString(wacomOn ? "#34D399" : "#94A3B8");
+
+                    _txtAgsServiceStatus.Text = agsText;
+                    _txtAgsServiceStatus.Foreground = (Brush)new BrushConverter().ConvertFromString(agsRunning ? "#FBBF24" : "#34D399");
+                }));
+            });
+        }
+
+        private void OnLiveProcItemButtonClick(object sender, RoutedEventArgs e)
+        {
+            Button btn = e.OriginalSource as Button;
+            if (btn == null || !(btn.Tag is string)) return;
+            LiveAdobeProcessItem item = btn.DataContext as LiveAdobeProcessItem;
+            if (item == null) return;
+
+            if ((string)btn.Tag == "KILL_SINGLE_PROC")
+            {
+                string q = string.Format("Bạn có chắc muốn buộc đóng ngay tiến trình [{0} — PID {1}]?\n\n(Chỉ đóng riêng phần mềm này, các phần mềm Adobe khác vẫn giữ nguyên).",
+                    item.ProcessName, item.Pid);
+                if (MessageBox.Show(Window, q, "Xác nhận buộc đóng tiến trình", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                    return;
+
+                try
+                {
+                    string msg = RescueAndTweaksService.ForceKillSingleProcess(item.Pid, item.ProcessName);
+                    AppendLog(msg);
+                    RefreshRescueTabUI();
+                    RefreshSystemStatusAndHealthAsync();
+                    MessageBox.Show(Window, msg, "Đã đóng tiến trình", MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(Window, "Không thể đóng tiến trình: " + ex.Message, "Lỗi", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+            }
+        }
+
+        private void OnAutoRecoverItemButtonClick(object sender, RoutedEventArgs e)
+        {
+            Button btn = e.OriginalSource as Button;
+            if (btn == null || !(btn.Tag is string)) return;
+            AutoRecoverFileItem item = btn.DataContext as AutoRecoverFileItem;
+            if (item == null) return;
+
+            string action = (string)btn.Tag;
+            if (action == "REC_OPEN_DIR")
+            {
+                OpenExplorerPath(Path.GetDirectoryName(item.FullPath));
+            }
+            else if (action == "REC_SAVE_DESKTOP")
+            {
+                try
+                {
+                    string msg = RescueAndTweaksService.CopyRecoveredFileToDesktop(item);
+                    AppendLog(msg);
+                    MessageBox.Show(Window, msg, "Cứu tệp thành công", MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(Window, ex.Message, "Lỗi cứu tệp", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+            }
+        }
+
+        // =========================================================================
+        // EXISTING TAB 1, 2, 4, 6 HANDLERS
+        // =========================================================================
 
         private void OnCategoryItemButtonClick(object sender, RoutedEventArgs e)
         {
@@ -1055,10 +2105,10 @@ namespace AdobeSpeedCleaner
 
         private void BrowseAndScanLrFolder()
         {
-            using (System.Windows.Forms.FolderBrowserDialog dlg = new System.Windows.Forms.FolderBrowserDialog())
+            using (WinForms.FolderBrowserDialog dlg = new WinForms.FolderBrowserDialog())
             {
                 dlg.Description = "Chọn thư mục hoặc ổ đĩa chứa các bộ ảnh / Lightroom Catalog (.lrcat):";
-                if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK && !string.IsNullOrEmpty(dlg.SelectedPath))
+                if (dlg.ShowDialog() == WinForms.DialogResult.OK && !string.IsNullOrEmpty(dlg.SelectedPath))
                 {
                     if (!_extraLrSearchFolders.Contains(dlg.SelectedPath, StringComparer.OrdinalIgnoreCase))
                         _extraLrSearchFolders.Add(dlg.SelectedPath);
@@ -1136,6 +2186,8 @@ namespace AdobeSpeedCleaner
             _btnCleanNow.IsEnabled = !busy;
             _btnTurboHeader.IsEnabled = !busy;
             _btnRunTurboTab.IsEnabled = !busy;
+            _btnExportGearZip.IsEnabled = !busy;
+            _btnImportGearZip.IsEnabled = !busy;
             if (_cmbTargetDrives != null) _cmbTargetDrives.IsEnabled = !busy;
             _progressBar.IsIndeterminate = busy;
             if (!busy) _progressBar.Value = 100;
@@ -1146,7 +2198,7 @@ namespace AdobeSpeedCleaner
         private void StartFullScanAsync()
         {
             if (_isBusy) return;
-            SetBusy(true, "Đang quét đa luồng Cache Adobe, Phần cứng SSD/HDD, Junction & Lightroom Catalog...");
+            SetBusy(true, "Đang quét đa luồng Cache, Junction, Đồ nghề/Plugin, Lightroom & Phần cứng...");
             List<string> lrExtras = _extraLrSearchFolders.ToList();
 
             Task.Run(delegate
@@ -1161,7 +2213,16 @@ namespace AdobeSpeedCleaner
                     List<JunctionFolderItem> builtJuncs = JunctionAndLightroomService.BuildManageableJunctionFolders();
                     JunctionAndLightroomService.RefreshJunctionFolderStates(builtJuncs, true);
 
+                    List<AdobePluginItem> builtPlugins = GearAndPluginService.DiscoverThirdPartyPlugins();
+                    GearBackupSummary gearSum = GearAndPluginService.InspectUserGear();
+
                     List<LightroomCatalogItem> builtLrs = JunctionAndLightroomService.DiscoverLightroomCatalogs(lrExtras);
+                    List<LiveAdobeProcessItem> liveProcs = RescueAndTweaksService.GetLiveRunningAdobeApps();
+                    List<AutoRecoverFileItem> autoRecs = RescueAndTweaksService.FindCrashAutoRecoverFiles();
+                    bool wacomOn = RescueAndTweaksService.IsWacomWindowsInkFixApplied();
+                    bool agsRunning;
+                    string agsText = RescueAndTweaksService.GetAdobeBackgroundServicesStatusText(out agsRunning);
+
                     SystemStatusSummary sys = CleanerEngine.GetSystemStatus();
                     List<HealthCheckItem> healths = HardwareAndHealthService.RunAdobeHealthDiagnostics(sys);
                     List<TargetDriveOption> targetDrives = JunctionAndLightroomService.GetAvailableTargetDrives();
@@ -1179,8 +2240,36 @@ namespace AdobeSpeedCleaner
                         _junctionItems.Clear();
                         foreach (JunctionFolderItem j in builtJuncs) _junctionItems.Add(j);
 
+                        _pluginItems.Clear();
+                        foreach (AdobePluginItem p in builtPlugins) _pluginItems.Add(p);
+                        ApplyGearSummaryToUI(gearSum);
+                        UpdatePlayerDebugHeaderUI();
+
                         _lrCatalogs.Clear();
                         foreach (LightroomCatalogItem lr in builtLrs) _lrCatalogs.Add(lr);
+
+                        _liveProcessItems.Clear();
+                        foreach (LiveAdobeProcessItem lp in liveProcs) _liveProcessItems.Add(lp);
+                        int hungCnt = liveProcs.Count(x => !x.IsResponding);
+                        _txtLiveProcSummary.Text = liveProcs.Count == 0
+                            ? "🛑 Giám Sát Ứng Dụng Adobe: Hiện không có phần mềm đồ họa Adobe nào đang mở."
+                            : string.Format("🛑 Đang mở {0} ứng dụng Adobe{1}",
+                                liveProcs.Count,
+                                hungCnt > 0 ? string.Format(" — 🚨 PHÁT HIỆN {0} APP ĐANG BỊ TREO!", hungCnt) : " (Tất cả đều phản hồi mượt).");
+
+                        _autoRecoverItems.Clear();
+                        foreach (AutoRecoverFileItem r in autoRecs) _autoRecoverItems.Add(r);
+                        _txtAutoRecoverSummary.Text = autoRecs.Count > 0
+                            ? string.Format("🚑 Phát hiện {0} tệp cứu hộ AutoRecover / Auto-Save gần nhất:", autoRecs.Count)
+                            : "🚑 Tệp Cứu Hộ Khẩn Cấp (AutoRecover): Hiện không có tệp crash nào bị kẹt.";
+
+                        _txtWacomStatus.Text = wacomOn
+                            ? "✔ ĐANG BẬT cấu hình mượt bút Wacom/Huion (UseSystemStylus 0) trên toàn bộ phiên bản Photoshop."
+                            : "Trạng thái: Đang dùng Windows Ink mặc định (Bấm bật nếu dùng bảng vẽ Wacom/Huion bị vòng tròn trễ nét cọ).";
+                        _txtWacomStatus.Foreground = (Brush)new BrushConverter().ConvertFromString(wacomOn ? "#34D399" : "#94A3B8");
+
+                        _txtAgsServiceStatus.Text = agsText;
+                        _txtAgsServiceStatus.Foreground = (Brush)new BrushConverter().ConvertFromString(agsRunning ? "#FBBF24" : "#34D399");
 
                         _healthItems.Clear();
                         foreach (HealthCheckItem h in healths) _healthItems.Add(h);
@@ -1193,8 +2282,8 @@ namespace AdobeSpeedCleaner
                         long safeBytes = _categories.Where(x => x.IsSafeDefault).Sum(x => x.SizeBytes);
                         long onCRelocBytes = _junctionItems.Where(x => x.Exists && !x.IsJunction).Sum(x => x.SizeBytes);
 
-                        SetBusy(false, string.Format("Quét toàn diện hoàn tất trong {0:0.00}s! Rác an toàn: {1}  |  Thư mục nặng ổ C có thể chuyển ổ: {2}.",
-                            sw.Elapsed.TotalSeconds, FormatUtils.FormatBytes(safeBytes), FormatUtils.FormatBytes(onCRelocBytes)));
+                        SetBusy(false, string.Format("Quét hoàn tất ({0:0.00}s)! Rác an toàn: {1}  •  Chuyển ổ được: {2}  •  Plugins: {3} mục.",
+                            sw.Elapsed.TotalSeconds, FormatUtils.FormatBytes(safeBytes), FormatUtils.FormatBytes(onCRelocBytes), _pluginItems.Count));
                         UpdateSelectedTotalsUI();
                     }));
                 }
@@ -1512,7 +2601,6 @@ namespace AdobeSpeedCleaner
                         }));
                     });
 
-                    // Refresh states on detached objects before marshaling back
                     List<JunctionFolderItem> refreshedJuncs = JunctionAndLightroomService.BuildManageableJunctionFolders();
                     JunctionAndLightroomService.RefreshJunctionFolderStates(refreshedJuncs, true);
                     List<CacheCategoryItem> rebuiltCats = CleanerEngine.BuildDefaultCategories();
