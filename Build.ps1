@@ -42,7 +42,7 @@ $manifestPath = Join-Path $here 'app.manifest'
 $manifestXml = @'
 <?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="2.6.0.0" name="AdobeSpeedCleaner.Pro"/>
+  <assemblyIdentity version="2.6.1.0" name="AdobeSpeedCleaner.Pro"/>
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v2">
     <security>
       <requestedPrivileges xmlns="urn:schemas-microsoft-com:asm.v3">

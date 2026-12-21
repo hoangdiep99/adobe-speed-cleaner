@@ -16,13 +16,13 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using WinForms = System.Windows.Forms;
 
-[assembly: AssemblyTitle("Adobe Speed Cleaner Pro v2.6")]
-[assembly: AssemblyDescription("Trung tâm Dọn Cache, Chuyển ổ Junction, Smart Workspace Profiles, Smart Config Inspector & Cứu hộ Adobe")]
+[assembly: AssemblyTitle("Adobe Speed Cleaner Pro v2.6.1")]
+[assembly: AssemblyDescription("Trung tâm Dọn Cache, Chuyển ổ Junction, Sao lưu Đồ nghề, Smart Config Inspector & Cứu hộ Adobe")]
 [assembly: AssemblyCompany("DIP Studio")]
 [assembly: AssemblyProduct("Adobe Speed Cleaner Pro")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 DIP Studio")]
-[assembly: AssemblyVersion("2.6.0.0")]
-[assembly: AssemblyFileVersion("2.6.0.0")]
+[assembly: AssemblyVersion("2.6.1.0")]
+[assembly: AssemblyFileVersion("2.6.1.0")]
 [assembly: ComVisible(false)]
 
 namespace AdobeSpeedCleaner
@@ -83,11 +83,10 @@ namespace AdobeSpeedCleaner
             List<AutoRecoverFileItem> recs = RescueAndTweaksService.FindCrashAutoRecoverFiles();
             int smartScore;
             List<SmartConfigFinding> findings = SmartConfigAndProfileService.InspectAllAdobeConfigs(out smartScore);
-            List<WorkspaceProfilePreset> profiles = SmartConfigAndProfileService.LoadAllWorkspaceProfiles(plugins);
 
-            Console.WriteLine("=== ADOBE SPEED CLEANER PRO v2.6.0 - BAO CAO TONG THE ===");
-            Console.WriteLine(string.Format(">>> DIEM CAU HINH THONG MINH (SMART CONFIG SCORE): {0}/100 ({1} hang muc) | WORKSPACE PROFILES: {2} che do",
-                smartScore, findings.Count, profiles.Count));
+            Console.WriteLine("=== ADOBE SPEED CLEANER PRO v2.6.1 - BAO CAO TONG THE ===");
+            Console.WriteLine(string.Format(">>> DIEM CAU HINH THONG MINH (SMART CONFIG SCORE): {0}/100 ({1} hang muc)",
+                smartScore, findings.Count));
             foreach (SmartConfigFinding f in findings)
             {
                 Console.WriteLine(string.Format("  [{0}] {1} -> {2}", f.BadgeText, f.Title, f.CurrentValueText));
@@ -107,8 +106,8 @@ namespace AdobeSpeedCleaner
                 plugins.Count, GearAndPluginService.IsPlayerDebugModeEnabled()));
             foreach (AdobePluginItem p in plugins.Take(12))
             {
-                Console.WriteLine(string.Format("  [{0}] [{1}] {2} ({3})",
-                    p.IsEnabled ? "ON " : "OFF", p.KindBadge, p.DisplayName, p.SizeText));
+                Console.WriteLine(string.Format("  [INSTALLED] [{0}] {1} ({2})",
+                    p.KindBadge, p.DisplayName, p.SizeText));
             }
             Console.WriteLine(string.Format("--- AUTORECOVER FILES: {0} tep | LR CATALOGS: {1} | WACOM FIX: {2} ---",
                 recs.Count, lrs.Count, RescueAndTweaksService.IsWacomWindowsInkFixApplied()));
@@ -211,7 +210,7 @@ namespace AdobeSpeedCleaner
         private CheckBox _chkCleanOldStubs;
         private TextBlock _txtJunctionSummary;
 
-        // Tab 3 Controls (Gear Backup/Sync, Smart Workspace Profiles & Plugins)
+        // Tab 3 Controls (Gear Backup/Sync & Plugins)
         private TextBlock _txtGearSummary;
         private CheckBox _chkGearAcr;
         private CheckBox _chkGearPs;
@@ -222,11 +221,6 @@ namespace AdobeSpeedCleaner
         private ComboBox _cmbSyncPsSource;
         private ComboBox _cmbSyncPsTarget;
         private Button _btnSyncPsNow;
-        private ComboBox _cmbWorkspaceProfiles;
-        private Button _btnApplyWorkspaceProfile;
-        private TextBox _txtCustomProfileName;
-        private Button _btnSaveCustomProfile;
-        private Button _btnDeleteCustomProfile;
         private TextBlock _txtPlayerDebugStatus;
         private Button _btnEnablePlayerDebug;
         private Button _btnRefreshPlugins;
@@ -316,7 +310,7 @@ namespace AdobeSpeedCleaner
             try
             {
                 _trayIcon = new WinForms.NotifyIcon();
-                _trayIcon.Text = "Adobe Speed Cleaner Pro v2.5 (Trực bảo vệ Scratch Disk)";
+                _trayIcon.Text = "Adobe Speed Cleaner Pro v2.6.1 (Trực bảo vệ Scratch Disk)";
                 try
                 {
                     string exePath = Assembly.GetExecutingAssembly().Location;
@@ -415,7 +409,7 @@ namespace AdobeSpeedCleaner
             Window.Hide();
             if (_trayIcon != null)
             {
-                _trayIcon.ShowBalloonTip(2500, "Adobe Speed Cleaner Pro v2.5",
+                _trayIcon.ShowBalloonTip(2500, "Adobe Speed Cleaner Pro v2.6.1",
                     "Đang trực nhẹ ở khay hệ thống (0% CPU) để canh dung lượng Scratch Disk. Nhấp đúp để mở lại.",
                     WinForms.ToolTipIcon.Info);
             }
@@ -434,7 +428,7 @@ namespace AdobeSpeedCleaner
             string xaml = @"
 <Window xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'
         xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'
-        Title='Adobe Speed Cleaner Pro v2.6 — Trung Tâm Tối Ưu, Smart Profiles, Soi Cấu Hình &amp; Cứu Hộ Adobe'
+        Title='Adobe Speed Cleaner Pro v2.6.1 — Trung Tâm Tối Ưu, Đồ Nghề, Soi Cấu Hình &amp; Cứu Hộ Adobe'
         Width='1140' Height='795' MinWidth='990' MinHeight='680'
         WindowStartupLocation='CenterScreen'
         Background='#0B1120' Foreground='#F8FAFC'
@@ -595,10 +589,10 @@ namespace AdobeSpeedCleaner
                     <StackPanel Orientation='Horizontal' VerticalAlignment='Center'>
                         <TextBlock Text='Adobe Speed Cleaner' FontSize='19.5' FontWeight='Bold' Foreground='#F8FAFC' Margin='0,0,8,0'/>
                         <Border Background='#064E3B' BorderBrush='#10B981' BorderThickness='1' CornerRadius='5' Padding='7,1' VerticalAlignment='Center'>
-                            <TextBlock Text='PRO STUDIO v2.6' FontSize='10.2' FontWeight='Bold' Foreground='#6EE7B7'/>
+                            <TextBlock Text='PRO STUDIO v2.6.1' FontSize='10.2' FontWeight='Bold' Foreground='#6EE7B7'/>
                         </Border>
                     </StackPanel>
-                    <TextBlock Text='Dọn Cache • Chuyển ổ Junction • Smart Workspace Profiles (30+ Plugins) • Tự đọc File Cấu hình bắt lỗi • Cứu hộ Crash'
+                    <TextBlock Text='Dọn Cache • Chuyển ổ Junction • Sao lưu &amp; Đồng bộ Đồ nghề • Tự đọc File Cấu hình bắt lỗi • Fix Remove Tool &amp; Cứu hộ'
                                FontSize='11.5' Foreground='#94A3B8' Margin='0,2,0,0'/>
                 </StackPanel>
             </StackPanel>
@@ -845,11 +839,10 @@ namespace AdobeSpeedCleaner
                 </Grid>
             </TabItem>
 
-            <!-- ==================== TAB 3: ĐỒ NGHỀ & SMART WORKSPACE PROFILES ==================== -->
-            <TabItem Header='🎭 3. Đồ Nghề &amp; Smart Profiles'>
+            <!-- ==================== TAB 3: ĐỒ NGHỀ & PLUGINS ==================== -->
+            <TabItem Header='🎒 3. Đồ Nghề &amp; Plugin'>
                 <Grid Margin='11,9,11,7'>
                     <Grid.RowDefinitions>
-                        <RowDefinition Height='Auto'/>
                         <RowDefinition Height='Auto'/>
                         <RowDefinition Height='Auto'/>
                         <RowDefinition Height='*'/>
@@ -898,42 +891,8 @@ namespace AdobeSpeedCleaner
                         </StackPanel>
                     </Border>
 
-                    <!-- Part B1: SMART WORKSPACE PROFILES (1-CLICK SWITCH 30+ PLUGINS) -->
-                    <Border Grid.Row='1' Background='#1C1936' BorderBrush='#7C3AED' BorderThickness='1.3' CornerRadius='10' Padding='13,9' Margin='0,0,0,7'>
-                        <StackPanel>
-                            <WrapPanel Orientation='Horizontal' VerticalAlignment='Center' Margin='0,0,0,6'>
-                                <TextBlock Text='🎭 Chế Độ Smart Workspace Profiles (Bật/Tắt Nhóm Plugin Theo Ca Làm Việc — Gom 1 Lần UAC Duy Nhất)'
-                                           FontSize='13' FontWeight='Bold' Foreground='#F8FAFC' Margin='0,0,8,0'/>
-                                <Border Background='#3B1D6E' CornerRadius='4' Padding='6,1.5'>
-                                    <TextBlock Text='THÔNG MINH • MỞ PS SIÊU TỐC' Foreground='#D8B4FE' FontSize='9.5' FontWeight='Bold'/>
-                                </Border>
-                            </WrapPanel>
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width='1.35*'/>
-                                    <ColumnDefinition Width='Auto'/>
-                                    <ColumnDefinition Width='14'/>
-                                    <ColumnDefinition Width='0.85*'/>
-                                    <ColumnDefinition Width='Auto'/>
-                                    <ColumnDefinition Width='Auto'/>
-                                </Grid.ColumnDefinitions>
-                                <ComboBox x:Name='CmbWorkspaceProfiles' Grid.Column='0' Height='31' VerticalContentAlignment='Center' Margin='0,0,7,0'/>
-                                <Button x:Name='BtnApplyWorkspaceProfile' Grid.Column='1' Style='{StaticResource TurboButton}' Padding='13,6' FontSize='11.8'
-                                        Content='🎭 Áp dụng Chế độ'/>
-
-                                <TextBox x:Name='TxtCustomProfileName' Grid.Column='3' Height='31' VerticalContentAlignment='Center'
-                                         Background='#0F172A' Foreground='#F8FAFC' BorderBrush='#334155' Padding='8,0' FontSize='11.6'
-                                         Text='Ca Cưới VIP' ToolTip='Nhập tên để lưu trạng thái Bật/Tắt hiện tại của các Plugin bên dưới thành Profile riêng'/>
-                                <Button x:Name='BtnSaveCustomProfile' Grid.Column='4' Style='{StaticResource SecondaryButton}' Padding='10,6' FontSize='11.5' Margin='6,0,5,0'
-                                        Content='💾 Lưu Profile'/>
-                                <Button x:Name='BtnDeleteCustomProfile' Grid.Column='5' Style='{StaticResource SecondaryButton}' Padding='9,6' FontSize='11.5'
-                                        Content='🗑 Xóa'/>
-                            </Grid>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- Part B2 Header: PlayerDebugMode & Plugin Toggle Header -->
-                    <Border Grid.Row='2' Style='{StaticResource CardStyle}' Padding='12,7' Margin='0,0,0,7'>
+                    <!-- Part B Header: PlayerDebugMode & Installed Plugins -->
+                    <Border Grid.Row='1' Style='{StaticResource CardStyle}' Padding='12,7' Margin='0,0,0,7'>
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width='*'/>
@@ -941,7 +900,7 @@ namespace AdobeSpeedCleaner
                             </Grid.ColumnDefinitions>
                             <StackPanel VerticalAlignment='Center'>
                                 <TextBlock x:Name='TxtPlayerDebugStatus' FontSize='12.3' FontWeight='Bold' Foreground='#34D399'
-                                           Text='🧩 Quản Lý Bật/Tắt Plugin &amp; Panel Mở Rộng'/>
+                                           Text='🧩 Danh Sách Plugin &amp; Panel Mở Rộng Đang Cài Trên Máy'/>
                             </StackPanel>
                             <StackPanel Grid.Column='1' Orientation='Horizontal' VerticalAlignment='Center'>
                                 <Button x:Name='BtnEnablePlayerDebug' Style='{StaticResource PrimaryButton}' Padding='11,5' FontSize='11.5' Margin='0,0,7,0'
@@ -952,8 +911,8 @@ namespace AdobeSpeedCleaner
                         </Grid>
                     </Border>
 
-                    <!-- Part B3 List: Discovered Plugins -->
-                    <ScrollViewer Grid.Row='3' VerticalScrollBarVisibility='Auto'>
+                    <!-- Part C List: Discovered Plugins -->
+                    <ScrollViewer Grid.Row='2' VerticalScrollBarVisibility='Auto'>
                         <ItemsControl x:Name='PluginListControl'>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
@@ -967,9 +926,6 @@ namespace AdobeSpeedCleaner
                                             <StackPanel Grid.Column='0' Margin='0,0,12,0'>
                                                 <WrapPanel Orientation='Horizontal' VerticalAlignment='Center'>
                                                     <TextBlock Text='{Binding DisplayName}' FontSize='13' FontWeight='Bold' Foreground='#F8FAFC' Margin='0,0,8,0'/>
-                                                    <Border Background='{Binding StateBadgeBg}' CornerRadius='4' Padding='6,1.5' Margin='0,0,6,0'>
-                                                        <TextBlock Text='{Binding StateBadgeText}' Foreground='{Binding StateBadgeFg}' FontSize='9.5' FontWeight='Bold'/>
-                                                    </Border>
                                                     <Border Background='{Binding KindBg}' CornerRadius='4' Padding='6,1.5'>
                                                         <TextBlock Text='{Binding KindBadge}' Foreground='{Binding KindFg}' FontSize='9.5' FontWeight='Bold'/>
                                                     </Border>
@@ -980,12 +936,8 @@ namespace AdobeSpeedCleaner
                                             <TextBlock Grid.Column='1' Text='{Binding SizeText}' FontSize='13' FontWeight='Bold' Foreground='#38BDF8'
                                                        VerticalAlignment='Center' Width='82' TextAlignment='Right' Margin='0,0,12,0'/>
 
-                                            <StackPanel Grid.Column='2' Orientation='Horizontal' VerticalAlignment='Center'>
-                                                <Button Content='{Binding ToggleButtonText}' Tag='PLUG_TOGGLE'
-                                                        Style='{StaticResource SecondaryButton}' Padding='10,5' FontSize='11.4' Margin='0,0,6,0'/>
-                                                <Button Content='📂 Mở' Tag='PLUG_OPEN'
-                                                        Style='{StaticResource SecondaryButton}' Padding='9,5' FontSize='11.4'/>
-                                            </StackPanel>
+                                            <Button Grid.Column='2' Content='📂 Mở' Tag='PLUG_OPEN'
+                                                    Style='{StaticResource SecondaryButton}' Padding='9,5' FontSize='11.4' VerticalAlignment='Center'/>
                                         </Grid>
                                     </Border>
                                 </DataTemplate>
@@ -1404,7 +1356,7 @@ namespace AdobeSpeedCleaner
             </Grid.ColumnDefinitions>
 
             <StackPanel Grid.Column='0' VerticalAlignment='Center' Margin='0,0,14,0'>
-                <TextBlock x:Name='StatusText' Text='Đang khởi tạo Adobe Speed Cleaner Pro v2.5...' FontSize='12.2' Foreground='#CBD5E1' Margin='0,0,0,5'/>
+                <TextBlock x:Name='StatusText' Text='Đang khởi tạo Adobe Speed Cleaner Pro v2.6.1...' FontSize='12.2' Foreground='#CBD5E1' Margin='0,0,0,5'/>
                 <ProgressBar x:Name='ProgressBar' Height='5' Background='#1E293B' Foreground='#3B82F6' BorderThickness='0' Minimum='0' Maximum='100' Value='0'/>
             </StackPanel>
 
@@ -1467,11 +1419,6 @@ namespace AdobeSpeedCleaner
             _cmbSyncPsSource = (ComboBox)Window.FindName("CmbSyncPsSource");
             _cmbSyncPsTarget = (ComboBox)Window.FindName("CmbSyncPsTarget");
             _btnSyncPsNow = (Button)Window.FindName("BtnSyncPsNow");
-            _cmbWorkspaceProfiles = (ComboBox)Window.FindName("CmbWorkspaceProfiles");
-            _btnApplyWorkspaceProfile = (Button)Window.FindName("BtnApplyWorkspaceProfile");
-            _txtCustomProfileName = (TextBox)Window.FindName("TxtCustomProfileName");
-            _btnSaveCustomProfile = (Button)Window.FindName("BtnSaveCustomProfile");
-            _btnDeleteCustomProfile = (Button)Window.FindName("BtnDeleteCustomProfile");
             _txtPlayerDebugStatus = (TextBlock)Window.FindName("TxtPlayerDebugStatus");
             _btnEnablePlayerDebug = (Button)Window.FindName("BtnEnablePlayerDebug");
             _btnRefreshPlugins = (Button)Window.FindName("BtnRefreshPlugins");
@@ -1547,13 +1494,10 @@ namespace AdobeSpeedCleaner
             _btnTurboHeader.Click += delegate { ExecuteStudioTurboMode(false); };
             _btnRunTurboTab.Click += delegate { ExecuteStudioTurboMode(_chkTurboStopServices.IsChecked == true); };
 
-            // Tab 3: Gear, Smart Workspace Profiles & Plugins
+            // Tab 3: Gear & Plugins
             _btnExportGearZip.Click += delegate { HandleExportGearZip(); };
             _btnImportGearZip.Click += delegate { HandleImportGearZip(); };
             _btnSyncPsNow.Click += delegate { HandleSyncBetweenPhotoshops(); };
-            _btnApplyWorkspaceProfile.Click += delegate { HandleApplyWorkspaceProfile(); };
-            _btnSaveCustomProfile.Click += delegate { HandleSaveCustomProfile(); };
-            _btnDeleteCustomProfile.Click += delegate { HandleDeleteCustomProfile(); };
             _btnAutoFixAllConfigs.Click += delegate { HandleAutoFixAllConfigs(); };
             _btnEnablePlayerDebug.Click += delegate
             {
@@ -1662,7 +1606,7 @@ namespace AdobeSpeedCleaner
 
         private void OnWindowLoaded(object sender, RoutedEventArgs e)
         {
-            AppendLog("Khởi động Adobe Speed Cleaner Pro v2.5.0 thành công.");
+            AppendLog("Khởi động Adobe Speed Cleaner Pro v2.6.1 thành công.");
             TelemetryService.TrackAppOpenAsync();
             LoadPrefAppsDropdown();
             StartFullScanAsync();
@@ -1762,11 +1706,9 @@ namespace AdobeSpeedCleaner
         private void UpdatePlayerDebugHeaderUI()
         {
             bool debugOn = GearAndPluginService.IsPlayerDebugModeEnabled();
-            int enabledCnt = _pluginItems.Count(x => x.IsEnabled);
-            int disabledCnt = _pluginItems.Count(x => !x.IsEnabled);
 
-            _txtPlayerDebugStatus.Text = string.Format("🧩 Phát hiện {0} Plugin/Panel ({1} đang bật, {2} tạm tắt)  •  Chữ ký CEP PlayerDebugMode: {3}",
-                _pluginItems.Count, enabledCnt, disabledCnt,
+            _txtPlayerDebugStatus.Text = string.Format("🧩 Phát hiện {0} Plugin & Panel đang cài trên máy  •  Chữ ký CEP PlayerDebugMode: {1}",
+                _pluginItems.Count,
                 debugOn ? "✔ ĐÃ MỞ KHÓA (CSXS 7–27)" : "⚠ CHƯA MỞ (Nên bấm nút bên phải)");
             _txtPlayerDebugStatus.Foreground = (Brush)new BrushConverter().ConvertFromString(debugOn ? "#34D399" : "#FBBF24");
         }
@@ -1813,102 +1755,8 @@ namespace AdobeSpeedCleaner
                     foreach (AdobePluginItem p in plugs) _pluginItems.Add(p);
                     ApplyGearSummaryToUI(gear);
                     UpdatePlayerDebugHeaderUI();
-                    RefreshWorkspaceProfilesDropdown(null);
                 }));
             });
-        }
-
-        private void RefreshWorkspaceProfilesDropdown(string selectProfileId)
-        {
-            List<WorkspaceProfilePreset> profiles = SmartConfigAndProfileService.LoadAllWorkspaceProfiles(_pluginItems);
-            string prevId = selectProfileId;
-            if (string.IsNullOrEmpty(prevId))
-            {
-                WorkspaceProfilePreset cur = _cmbWorkspaceProfiles.SelectedItem as WorkspaceProfilePreset;
-                if (cur != null) prevId = cur.Id;
-            }
-
-            _cmbWorkspaceProfiles.ItemsSource = profiles;
-            if (profiles.Count > 0)
-            {
-                WorkspaceProfilePreset match = !string.IsNullOrEmpty(prevId)
-                    ? profiles.FirstOrDefault(p => p.Id == prevId)
-                    : null;
-                _cmbWorkspaceProfiles.SelectedItem = match ?? profiles[1]; // Default highlight Studio Retouch mode
-            }
-
-            _cmbWorkspaceProfiles.SelectionChanged -= OnWorkspaceProfileSelectionChanged;
-            _cmbWorkspaceProfiles.SelectionChanged += OnWorkspaceProfileSelectionChanged;
-            OnWorkspaceProfileSelectionChanged(null, null);
-        }
-
-        private void OnWorkspaceProfileSelectionChanged(object sender, SelectionChangedEventArgs e)
-        {
-            WorkspaceProfilePreset sel = _cmbWorkspaceProfiles.SelectedItem as WorkspaceProfilePreset;
-            if (_btnDeleteCustomProfile != null)
-                _btnDeleteCustomProfile.IsEnabled = (sel != null && !sel.IsBuiltIn);
-        }
-
-        private void HandleApplyWorkspaceProfile()
-        {
-            if (_isBusy) return;
-            WorkspaceProfilePreset preset = _cmbWorkspaceProfiles.SelectedItem as WorkspaceProfilePreset;
-            if (preset == null) return;
-
-            string q = string.Format("Bạn có muốn kích hoạt Chế độ:\n\n👉 {0}\n\n{1}\n\n(Lưu ý: Hãy đóng Photoshop trước khi chuyển chế độ. Nếu có Plugin trong Program Files, Windows chỉ hỏi quyền UAC 1 lần duy nhất).",
-                preset.Name, preset.Description);
-            if (MessageBox.Show(Window, q, "Kích hoạt Smart Workspace Profile", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
-                return;
-
-            try
-            {
-                string msg = SmartConfigAndProfileService.ApplyWorkspaceProfile(preset, _pluginItems);
-                AppendLog("🎭 Đã áp dụng Workspace Profile: " + preset.Name);
-                UpdatePlayerDebugHeaderUI();
-                RefreshWorkspaceProfilesDropdown(preset.Id);
-                _statusText.Text = "Đã kích hoạt " + preset.Name;
-                MessageBox.Show(Window, msg, "Chuyển chế độ làm việc thành công", MessageBoxButton.OK, MessageBoxImage.Information);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(Window, ex.Message, "Không thể chuyển Chế độ", MessageBoxButton.OK, MessageBoxImage.Warning);
-            }
-        }
-
-        private void HandleSaveCustomProfile()
-        {
-            try
-            {
-                string customName = _txtCustomProfileName.Text;
-                string msg = SmartConfigAndProfileService.SaveCustomWorkspaceProfile(customName, _pluginItems);
-                AppendLog(msg);
-                RefreshWorkspaceProfilesDropdown("custom_" + customName.Trim().ToLowerInvariant());
-                MessageBox.Show(Window, msg, "Lưu Profile cá nhân", MessageBoxButton.OK, MessageBoxImage.Information);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(Window, ex.Message, "Thông báo", MessageBoxButton.OK, MessageBoxImage.Warning);
-            }
-        }
-
-        private void HandleDeleteCustomProfile()
-        {
-            WorkspaceProfilePreset preset = _cmbWorkspaceProfiles.SelectedItem as WorkspaceProfilePreset;
-            if (preset == null || preset.IsBuiltIn) return;
-
-            if (MessageBox.Show(Window, "Xóa Profile cá nhân [" + preset.Name + "]?", "Xác nhận xóa", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
-                return;
-
-            try
-            {
-                string msg = SmartConfigAndProfileService.DeleteCustomWorkspaceProfile(preset);
-                AppendLog(msg);
-                RefreshWorkspaceProfilesDropdown(null);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(Window, ex.Message, "Lỗi", MessageBoxButton.OK, MessageBoxImage.Warning);
-            }
         }
 
         // =========================================================================
@@ -2012,20 +1860,6 @@ namespace AdobeSpeedCleaner
             if (action == "PLUG_OPEN")
             {
                 OpenExplorerPath(item.IsDirectory ? item.CurrentPath : Path.GetDirectoryName(item.CurrentPath));
-            }
-            else if (action == "PLUG_TOGGLE")
-            {
-                try
-                {
-                    string msg = GearAndPluginService.TogglePluginState(item);
-                    AppendLog(msg);
-                    UpdatePlayerDebugHeaderUI();
-                    _statusText.Text = msg;
-                }
-                catch (Exception ex)
-                {
-                    MessageBox.Show(Window, ex.Message, "Không thể bật/tắt Plugin", MessageBoxButton.OK, MessageBoxImage.Warning);
-                }
             }
         }
 
@@ -2552,7 +2386,6 @@ namespace AdobeSpeedCleaner
                         foreach (AdobePluginItem p in builtPlugins) _pluginItems.Add(p);
                         ApplyGearSummaryToUI(gearSum);
                         UpdatePlayerDebugHeaderUI();
-                        RefreshWorkspaceProfilesDropdown(null);
 
                         _lrCatalogs.Clear();
                         foreach (LightroomCatalogItem lr in builtLrs) _lrCatalogs.Add(lr);

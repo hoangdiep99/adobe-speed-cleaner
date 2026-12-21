@@ -11,56 +11,21 @@ using Microsoft.Win32;
 
 namespace AdobeSpeedCleaner
 {
-    public class AdobePluginItem : INotifyPropertyChanged
+    public class AdobePluginItem
     {
-        private bool _isEnabled;
-
         public string DisplayName { get; set; }
         public string Version { get; set; }
         public string KindBadge { get; set; }
         public string KindBg { get; set; }
         public string KindFg { get; set; }
         public string CurrentPath { get; set; }
-        public string ActiveParentDir { get; set; }
-        public string DisabledParentDir { get; set; }
         public string EntryName { get; set; }
         public bool IsDirectory { get; set; }
-        public bool RequiresAdmin { get; set; }
         public long SizeBytes { get; set; }
-
-        public bool IsEnabled
-        {
-            get { return _isEnabled; }
-            set
-            {
-                _isEnabled = value;
-                NotifyAll();
-            }
-        }
 
         public string SizeText
         {
             get { return FormatUtils.FormatBytes(SizeBytes); }
-        }
-
-        public string StateBadgeText
-        {
-            get { return _isEnabled ? "✔ ĐANG BẬT" : "⏸ TẠM TẮT"; }
-        }
-
-        public string StateBadgeBg
-        {
-            get { return _isEnabled ? "#064E3B" : "#334155"; }
-        }
-
-        public string StateBadgeFg
-        {
-            get { return _isEnabled ? "#34D399" : "#CBD5E1"; }
-        }
-
-        public string ToggleButtonText
-        {
-            get { return _isEnabled ? "⏸ Tạm tắt" : "▶ Bật lại"; }
         }
 
         public string SubText
@@ -68,16 +33,8 @@ namespace AdobeSpeedCleaner
             get
             {
                 string verPart = string.IsNullOrEmpty(Version) ? "" : ("v" + Version + "  •  ");
-                string admPart = RequiresAdmin ? "Cần UAC khi bật/tắt  •  " : "";
-                return verPart + admPart + CurrentPath;
+                return verPart + CurrentPath;
             }
-        }
-
-        public event PropertyChangedEventHandler PropertyChanged;
-        public void NotifyAll()
-        {
-            PropertyChangedEventHandler h = PropertyChanged;
-            if (h != null) h(this, new PropertyChangedEventArgs(string.Empty));
         }
     }
 
@@ -172,47 +129,29 @@ namespace AdobeSpeedCleaner
             List<AdobePluginItem> list = new List<AdobePluginItem>();
             string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
 
-            // A. UXP External Plugins (User scope - No Admin required)
-            string uxpActive = Path.Combine(appData, "Adobe", "UXP", "Plugins", "External");
-            string uxpDisabled = Path.Combine(appData, "Adobe", "UXP", "Plugins", "External_DisabledByASC");
-            ScanUxpFolder(uxpActive, uxpActive, uxpDisabled, true, list);
-            ScanUxpFolder(uxpDisabled, uxpActive, uxpDisabled, false, list);
+            // A. UXP External Plugins (User scope)
+            ScanUxpFolder(Path.Combine(appData, "Adobe", "UXP", "Plugins", "External"), list);
 
-            // B. User CEP Extensions (User scope - No Admin required)
-            string cepUserActive = Path.Combine(appData, "Adobe", "CEP", "extensions");
-            string cepUserDisabled = Path.Combine(appData, "Adobe", "CEP", "extensions_DisabledByASC");
-            ScanCepFolder(cepUserActive, cepUserActive, cepUserDisabled, true, false, list);
-            ScanCepFolder(cepUserDisabled, cepUserActive, cepUserDisabled, false, false, list);
+            // B. User CEP Extensions (User scope)
+            ScanCepFolder(Path.Combine(appData, "Adobe", "CEP", "extensions"), false, list);
 
-            // C. System CEP Extensions x86 (Program Files x86 - Admin required to move)
+            // C. System CEP Extensions x86
             string pf86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
             if (!string.IsNullOrEmpty(pf86))
             {
-                string cep86Active = Path.Combine(pf86, "Common Files", "Adobe", "CEP", "extensions");
-                string cep86Disabled = Path.Combine(pf86, "Common Files", "Adobe", "CEP", "extensions_DisabledByASC");
-                ScanCepFolder(cep86Active, cep86Active, cep86Disabled, true, true, list);
-                ScanCepFolder(cep86Disabled, cep86Active, cep86Disabled, false, true, list);
+                ScanCepFolder(Path.Combine(pf86, "Common Files", "Adobe", "CEP", "extensions"), true, list);
             }
 
-            // D. System CEP Extensions x64 (Program Files - Admin required to move)
+            // D. System CEP Extensions x64 & Shared Native Plug-Ins CC (.8bf)
             string pf64 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
             if (!string.IsNullOrEmpty(pf64))
             {
-                string cep64Active = Path.Combine(pf64, "Common Files", "Adobe", "CEP", "extensions");
-                string cep64Disabled = Path.Combine(pf64, "Common Files", "Adobe", "CEP", "extensions_DisabledByASC");
-                ScanCepFolder(cep64Active, cep64Active, cep64Disabled, true, true, list);
-                ScanCepFolder(cep64Disabled, cep64Active, cep64Disabled, false, true, list);
-
-                // E. Shared Native Plug-Ins CC (.8bf / folders)
-                string plugCcActive = Path.Combine(pf64, "Common Files", "Adobe", "Plug-Ins", "CC");
-                string plugCcDisabled = Path.Combine(pf64, "Common Files", "Adobe", "Plug-Ins", "CC_DisabledByASC");
-                ScanNativePlugInsFolder(plugCcActive, plugCcActive, plugCcDisabled, true, true, list);
-                ScanNativePlugInsFolder(plugCcDisabled, plugCcActive, plugCcDisabled, false, true, list);
+                ScanCepFolder(Path.Combine(pf64, "Common Files", "Adobe", "CEP", "extensions"), true, list);
+                ScanNativePlugInsFolder(Path.Combine(pf64, "Common Files", "Adobe", "Plug-Ins", "CC"), list);
             }
 
             return list
-                .OrderByDescending(x => x.IsEnabled)
-                .ThenBy(x => x.KindBadge)
+                .OrderBy(x => x.KindBadge)
                 .ThenBy(x => x.DisplayName)
                 .ToList();
         }
@@ -227,7 +166,7 @@ namespace AdobeSpeedCleaner
             return false;
         }
 
-        private static void ScanUxpFolder(string scanDir, string activeDir, string disabledDir, bool isEnabled, List<AdobePluginItem> sink)
+        private static void ScanUxpFolder(string scanDir, List<AdobePluginItem> sink)
         {
             if (!Directory.Exists(scanDir)) return;
             try
@@ -264,20 +203,16 @@ namespace AdobeSpeedCleaner
                         KindBg = "#3B1D6E",
                         KindFg = "#D8B4FE",
                         CurrentPath = sub.FullName,
-                        ActiveParentDir = activeDir,
-                        DisabledParentDir = disabledDir,
                         EntryName = sub.Name,
                         IsDirectory = true,
-                        RequiresAdmin = false,
-                        SizeBytes = bytes,
-                        IsEnabled = isEnabled
+                        SizeBytes = bytes
                     });
                 }
             }
             catch { }
         }
 
-        private static void ScanCepFolder(string scanDir, string activeDir, string disabledDir, bool isEnabled, bool requiresAdmin, List<AdobePluginItem> sink)
+        private static void ScanCepFolder(string scanDir, bool isSystemScope, List<AdobePluginItem> sink)
         {
             if (!Directory.Exists(scanDir)) return;
             try
@@ -314,24 +249,20 @@ namespace AdobeSpeedCleaner
                     {
                         DisplayName = displayName,
                         Version = version,
-                        KindBadge = requiresAdmin ? "CEP PANEL (SYSTEM)" : "CEP PANEL (USER)",
+                        KindBadge = isSystemScope ? "CEP PANEL (SYSTEM)" : "CEP PANEL (USER)",
                         KindBg = "#1E3A8A",
                         KindFg = "#93C5FD",
                         CurrentPath = sub.FullName,
-                        ActiveParentDir = activeDir,
-                        DisabledParentDir = disabledDir,
                         EntryName = sub.Name,
                         IsDirectory = true,
-                        RequiresAdmin = requiresAdmin,
-                        SizeBytes = bytes,
-                        IsEnabled = isEnabled
+                        SizeBytes = bytes
                     });
                 }
             }
             catch { }
         }
 
-        private static void ScanNativePlugInsFolder(string scanDir, string activeDir, string disabledDir, bool isEnabled, bool requiresAdmin, List<AdobePluginItem> sink)
+        private static void ScanNativePlugInsFolder(string scanDir, List<AdobePluginItem> sink)
         {
             if (!Directory.Exists(scanDir)) return;
             try
@@ -339,7 +270,6 @@ namespace AdobeSpeedCleaner
                 DirectoryInfo di = new DirectoryInfo(scanDir);
                 foreach (DirectoryInfo sub in di.GetDirectories())
                 {
-                    // Skip empty default Adobe placeholder folders ("File Formats", "Filters") if empty
                     long bytes = 0;
                     int files = 0;
                     CleanerEngine.MeasureDirectoryTree(sub, ref bytes, ref files);
@@ -355,13 +285,9 @@ namespace AdobeSpeedCleaner
                         KindBg = "#3F2E18",
                         KindFg = "#FBBF24",
                         CurrentPath = sub.FullName,
-                        ActiveParentDir = activeDir,
-                        DisabledParentDir = disabledDir,
                         EntryName = sub.Name,
                         IsDirectory = true,
-                        RequiresAdmin = requiresAdmin,
-                        SizeBytes = bytes,
-                        IsEnabled = isEnabled
+                        SizeBytes = bytes
                     });
                 }
 
@@ -375,62 +301,13 @@ namespace AdobeSpeedCleaner
                         KindBg = "#3F2E18",
                         KindFg = "#FBBF24",
                         CurrentPath = fi.FullName,
-                        ActiveParentDir = activeDir,
-                        DisabledParentDir = disabledDir,
                         EntryName = fi.Name,
                         IsDirectory = false,
-                        RequiresAdmin = requiresAdmin,
-                        SizeBytes = fi.Length,
-                        IsEnabled = isEnabled
+                        SizeBytes = fi.Length
                     });
                 }
             }
             catch { }
-        }
-
-        public static string TogglePluginState(AdobePluginItem item)
-        {
-            bool targetEnable = !item.IsEnabled;
-            string dstParent = targetEnable ? item.ActiveParentDir : item.DisabledParentDir;
-            string dstFull = Path.Combine(dstParent, item.EntryName);
-            string srcFull = item.CurrentPath;
-
-            if (!item.RequiresAdmin)
-            {
-                Directory.CreateDirectory(dstParent);
-                if (item.IsDirectory)
-                    Directory.Move(srcFull, dstFull);
-                else
-                    File.Move(srcFull, dstFull);
-            }
-            else
-            {
-                // Run single elevated cmd move for Program Files items
-                string cmdArgs = string.Format("/c if not exist \"{0}\" mkdir \"{0}\" & move /Y \"{1}\" \"{2}\"",
-                    dstParent, srcFull, dstFull);
-                ProcessStartInfo psi = new ProcessStartInfo("cmd.exe", cmdArgs)
-                {
-                    Verb = "runas",
-                    UseShellExecute = true,
-                    WindowStyle = ProcessWindowStyle.Hidden
-                };
-                using (Process p = Process.Start(psi))
-                {
-                    if (p != null) p.WaitForExit(8000);
-                }
-                if ((item.IsDirectory && !Directory.Exists(dstFull)) || (!item.IsDirectory && !File.Exists(dstFull)))
-                {
-                    throw new InvalidOperationException("Không thể thay đổi trạng thái Plugin trong Program Files (bạn cần bấm Yes ở hộp thoại quyền Admin hoặc đóng Photoshop trước).");
-                }
-            }
-
-            item.CurrentPath = dstFull;
-            item.IsEnabled = targetEnable;
-
-            return string.Format("{0} Đã {1} [{2}] thành công! Khởi động lại Photoshop/Adobe để áp dụng.",
-                targetEnable ? "▶" : "⏸",
-                targetEnable ? "BẬT lại" : "TẠM TẮT",
-                item.DisplayName);
         }
 
         // =========================================================================
