@@ -429,18 +429,28 @@ namespace AdobeSpeedCleaner
         public static void QuickCleanDirectory(string path, ref long freedBytes, ref int deletedFiles, ref int lockedFiles)
         {
             if (!Directory.Exists(path)) return;
-            CleanDirectoryContentsFast(new DirectoryInfo(path), null, 0, DateTime.MaxValue, true, ref freedBytes, ref deletedFiles, ref lockedFiles);
+            int failed = 0;
+            CleanDirectoryContentsFast(new DirectoryInfo(path), null, 0, DateTime.MaxValue, true, ref freedBytes, ref deletedFiles, ref lockedFiles, ref failed);
         }
 
         public static CleanResultSummary CleanSelectedCategories(IList<CacheCategoryItem> categories, Action<int, string> progressCallback)
         {
+            return CleanSelectedCategories(categories, progressCallback, false);
+        }
+
+        public static CleanResultSummary CleanSelectedCategories(IList<CacheCategoryItem> categories, Action<int, string> progressCallback, bool dryRun)
+        {
             List<CacheCategoryItem> activeList = categories.Where(c => c.IsSelected && c.SizeBytes > 0).ToList();
-            CleanResultSummary summary = new CleanResultSummary();
+            CleanResultSummary summary = new CleanResultSummary { IsDryRun = dryRun };
             if (activeList.Count == 0) return summary;
 
             long totalFreed = 0;
             int totalDeleted = 0;
             int totalLocked = 0;
+            int totalFailed = 0;
+            int catsOk = 0;
+            int catsPartial = 0;
+            int catsFailed = 0;
             int completedCats = 0;
             ConcurrentBag<string> logBag = new ConcurrentBag<string>();
 
@@ -449,38 +459,84 @@ namespace AdobeSpeedCleaner
                 long catFreed = 0;
                 int catDeleted = 0;
                 int catLocked = 0;
+                int catFailed = 0;
 
-                foreach (CleanTarget target in cat.Targets)
+                if (dryRun)
                 {
-                    CleanSingleTargetFast(target, ref catFreed, ref catDeleted, ref catLocked);
+                    foreach (CleanTarget target in cat.Targets)
+                    {
+                        long b;
+                        int f;
+                        MeasureTarget(target, out b, out f);
+                        catFreed += b;
+                        catDeleted += f;
+                    }
+                }
+                else
+                {
+                    foreach (CleanTarget target in cat.Targets)
+                    {
+                        CleanSingleTargetFast(target, ref catFreed, ref catDeleted, ref catLocked, ref catFailed);
+                    }
                 }
 
                 Interlocked.Add(ref totalFreed, catFreed);
                 Interlocked.Add(ref totalDeleted, catDeleted);
                 Interlocked.Add(ref totalLocked, catLocked);
+                Interlocked.Add(ref totalFailed, catFailed);
+
+                string statusTag;
+                if (dryRun)
+                {
+                    Interlocked.Increment(ref catsOk);
+                    statusTag = "[DRY-RUN]";
+                }
+                else if (catFailed > 0 && catDeleted == 0)
+                {
+                    Interlocked.Increment(ref catsFailed);
+                    statusTag = "[FAILED]";
+                }
+                else if (catLocked > 0 || catFailed > 0)
+                {
+                    Interlocked.Increment(ref catsPartial);
+                    statusTag = "[PARTIAL / SKIPPED LOCKED]";
+                }
+                else
+                {
+                    Interlocked.Increment(ref catsOk);
+                    statusTag = "[OK]";
+                }
 
                 int doneNow = Interlocked.Increment(ref completedCats);
                 int pct = (int)Math.Round((doneNow * 100.0) / activeList.Count);
                 if (progressCallback != null)
                 {
-                    progressCallback(pct, string.Format("Đã dọn ({0}/{1}): {2}", doneNow, activeList.Count, cat.Title));
+                    progressCallback(pct, string.Format("{0} ({1}/{2}): {3}", dryRun ? "Mô phỏng Dry-Run" : "Đã xử lý", doneNow, activeList.Count, cat.Title));
                 }
 
-                logBag.Add(string.Format("✔ {0}: Đã giải phóng {1} ({2:N0} tệp{3})",
+                string detailLine = string.Format("{0} {1}: {2} ({3:N0} tệp{4}{5})",
+                    statusTag,
                     cat.Title,
                     FormatUtils.FormatBytes(catFreed),
                     catDeleted,
-                    catLocked > 0 ? string.Format(", bỏ qua {0} tệp đang mở", catLocked) : ""));
+                    catLocked > 0 ? string.Format(", Skipped (đang khóa): {0}", catLocked) : "",
+                    catFailed > 0 ? string.Format(", Failed: {0}", catFailed) : "");
+                logBag.Add(detailLine);
+                OperationLogger.Log(dryRun ? "CLEAN_DRYRUN" : "CLEAN", statusTag.Trim('[', ']'), detailLine);
             });
 
             summary.BytesFreed = totalFreed;
             summary.FilesDeleted = totalDeleted;
             summary.FilesSkippedLocked = totalLocked;
+            summary.FilesFailed = totalFailed;
+            summary.CategoriesOk = catsOk;
+            summary.CategoriesPartialLocked = catsPartial;
+            summary.CategoriesFailed = catsFailed;
             summary.Logs.AddRange(logBag.OrderBy(x => x));
             return summary;
         }
 
-        private static void CleanSingleTargetFast(CleanTarget target, ref long freedBytes, ref int deletedFiles, ref int lockedFiles)
+        private static void CleanSingleTargetFast(CleanTarget target, ref long freedBytes, ref int deletedFiles, ref int lockedFiles, ref int failedFiles)
         {
             if (string.IsNullOrEmpty(target.Path)) return;
             DateTime cutoff = target.MinAgeDays > 0 ? DateTime.UtcNow.AddDays(-target.MinAgeDays) : DateTime.MaxValue;
@@ -492,7 +548,7 @@ namespace AdobeSpeedCleaner
                     FileInfo fi = new FileInfo(target.Path);
                     if (fi.Exists && (target.MinAgeDays <= 0 || fi.LastWriteTimeUtc < cutoff))
                     {
-                        TryDeleteFile(fi, ref freedBytes, ref deletedFiles, ref lockedFiles);
+                        TryDeleteFile(fi, ref freedBytes, ref deletedFiles, ref lockedFiles, ref failedFiles);
                     }
                 }
                 else if (target.Mode == TargetCleanMode.WildcardFilesInDir)
@@ -503,20 +559,20 @@ namespace AdobeSpeedCleaner
                     {
                         if (target.MinAgeDays <= 0 || fi.LastWriteTimeUtc < cutoff)
                         {
-                            TryDeleteFile(fi, ref freedBytes, ref deletedFiles, ref lockedFiles);
+                            TryDeleteFile(fi, ref freedBytes, ref deletedFiles, ref lockedFiles, ref failedFiles);
                         }
                     }
                 }
                 else if (target.Mode == TargetCleanMode.DirectoryContents)
                 {
                     if (!Directory.Exists(target.Path)) return;
-                    CleanDirectoryContentsFast(new DirectoryInfo(target.Path), target.PreserveNames, target.MinAgeDays, cutoff, true, ref freedBytes, ref deletedFiles, ref lockedFiles);
+                    CleanDirectoryContentsFast(new DirectoryInfo(target.Path), target.PreserveNames, target.MinAgeDays, cutoff, true, ref freedBytes, ref deletedFiles, ref lockedFiles, ref failedFiles);
                 }
             }
-            catch { }
+            catch { failedFiles++; }
         }
 
-        private static void CleanDirectoryContentsFast(DirectoryInfo dir, HashSet<string> preserveRootNames, int minAgeDays, DateTime cutoffUtc, bool isRoot, ref long freedBytes, ref int deletedFiles, ref int lockedFiles)
+        private static void CleanDirectoryContentsFast(DirectoryInfo dir, HashSet<string> preserveRootNames, int minAgeDays, DateTime cutoffUtc, bool isRoot, ref long freedBytes, ref int deletedFiles, ref int lockedFiles, ref int failedFiles)
         {
             try
             {
@@ -526,7 +582,7 @@ namespace AdobeSpeedCleaner
                         continue;
                     if (minAgeDays > 0 && fi.LastWriteTimeUtc >= cutoffUtc)
                         continue;
-                    TryDeleteFile(fi, ref freedBytes, ref deletedFiles, ref lockedFiles);
+                    TryDeleteFile(fi, ref freedBytes, ref deletedFiles, ref lockedFiles, ref failedFiles);
                 }
 
                 foreach (DirectoryInfo sub in dir.EnumerateDirectories())
@@ -551,7 +607,7 @@ namespace AdobeSpeedCleaner
                         catch { }
                     }
 
-                    CleanDirectoryContentsFast(sub, null, minAgeDays, cutoffUtc, false, ref freedBytes, ref deletedFiles, ref lockedFiles);
+                    CleanDirectoryContentsFast(sub, null, minAgeDays, cutoffUtc, false, ref freedBytes, ref deletedFiles, ref lockedFiles, ref failedFiles);
 
                     try
                     {
@@ -567,7 +623,7 @@ namespace AdobeSpeedCleaner
             catch { }
         }
 
-        private static void TryDeleteFile(FileInfo fi, ref long freedBytes, ref int deletedFiles, ref int lockedFiles)
+        private static void TryDeleteFile(FileInfo fi, ref long freedBytes, ref int deletedFiles, ref int lockedFiles, ref int failedFiles)
         {
             try
             {
@@ -580,9 +636,17 @@ namespace AdobeSpeedCleaner
                 freedBytes += len;
                 deletedFiles += 1;
             }
-            catch
+            catch (IOException)
             {
                 lockedFiles += 1;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                lockedFiles += 1;
+            }
+            catch
+            {
+                failedFiles += 1;
             }
         }
 

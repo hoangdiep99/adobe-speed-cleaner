@@ -1,4 +1,4 @@
-# ⚡ Adobe Speed Cleaner Pro v2.6.1 — Tự Đọc File Cấu Hình Bắt Lỗi, Sao Lưu Đồ Nghề & Cứu Hộ Adobe
+# ⚡ Adobe Speed Cleaner Pro v2.7.0 Stable — Safe Config Patcher + Snapshot, Transaction Junction & Cứu Hộ Adobe
 
 > 🌐 **Trang web giới thiệu & tải nhanh (Dễ chia sẻ):** **[https://hoangdiep99.github.io/adobe-speed-cleaner/](https://hoangdiep99.github.io/adobe-speed-cleaner/)**
 
@@ -6,7 +6,7 @@
 [![Tổng lượt tải](https://img.shields.io/github/downloads/hoangdiep99/adobe-speed-cleaner/total?label=T%E1%BB%95ng%20l%C6%B0%E1%BB%A3t%20t%E1%BA%A3i&color=16a34a&style=for-the-badge&logo=windows)](https://github.com/hoangdiep99/adobe-speed-cleaner/releases)
 [![Native C# .NET](https://img.shields.io/badge/Build-100%25%20Native%20C%23%20WPF%20(csc.exe)-059669?style=for-the-badge)](https://github.com/hoangdiep99/adobe-speed-cleaner)
 
-**Adobe Speed Cleaner Pro v2.6.1** là trung tâm tiện ích thông minh mã nguồn mở Tiếng Việt siêu nhẹ (`345 KB`, biên dịch thuần **Native C# WPF `.NET Framework`**, khởi động `< 0.2s`, không cần cài thêm thư viện, Entropy thấp sạch cảnh báo Antivirus) dành cho anh em nhiếp ảnh, thiết kế và dựng phim dùng bộ Adobe trên Windows 10/11.
+**Adobe Speed Cleaner Pro v2.7.0 Stable** là trung tâm tiện ích mã nguồn mở Tiếng Việt siêu nhẹ (`390 KB`, biên dịch thuần **Native C# WPF `.NET Framework`**, khởi động `< 0.2s`, không cần cài thêm thư viện) dành cho anh em nhiếp ảnh, thiết kế và dựng phim dùng bộ Adobe trên Windows 10/11 — nay được gia cố **kiến trúc an toàn cấp Production (Snapshot `manifest.json`, Safe Binary Patcher, Transaction Junction `rstrtmgr.dll` & Auto-Update xác thực `SHA256SUMS.txt`)**.
 
 ---
 
@@ -14,48 +14,59 @@
 
 | Phiên bản | Đặc điểm kỹ thuật | Kích thước | Link tải trực tiếp |
 | :--- | :--- | :---: | :---: |
-| ⚡ **`AdobeSpeedCleaner.exe`** *(Khuyên dùng)* | Giao diện **WPF Dark Studio 6 Tab** Tiếng Việt + Smart Config Inspector, Sao lưu Đồ nghề, Fix Remove Tool, Trực Khay hệ thống & Tự động cập nhật GitHub. | `345 KB` | [**⬇️ Tải `AdobeSpeedCleaner.exe`**](https://github.com/hoangdiep99/adobe-speed-cleaner/releases/latest/download/AdobeSpeedCleaner.exe) |
-| 💻 **`AdobeSpeedCleaner_CLI.exe`** *(Bản KTV / CLI)* | Bản dòng lệnh hỗ trợ `--scan-only`, `--auto-clean` và `--auto-clean-if-idle` dành cho kỹ thuật viên & tự động hóa. | `345 KB` | [**⬇️ Tải `AdobeSpeedCleaner_CLI.exe`**](https://github.com/hoangdiep99/adobe-speed-cleaner/releases/latest/download/AdobeSpeedCleaner_CLI.exe) |
+| ⚡ **`AdobeSpeedCleaner.exe`** *(Khuyên dùng)* | Giao diện **WPF Dark Studio 6 Tab** Tiếng Việt + Safe Config Patcher & Snapshot Revert từng mục, Transaction Junction, phân quyền `[User]`/`[Admin]`, Trực Khay & Auto-Update. | `390 KB` | [**⬇️ Tải `AdobeSpeedCleaner.exe`**](https://github.com/hoangdiep99/adobe-speed-cleaner/releases/latest/download/AdobeSpeedCleaner.exe) |
+| 💻 **`AdobeSpeedCleaner_CLI.exe`** *(Bản KTV / CLI)* | Bản dòng lệnh chuyên nghiệp hỗ trợ `--scan-only`, `--auto-clean`, `--dry-run`, `--snapshot-dir`, `--self-test` với Exit Code chuẩn (`0` / `2` / `3`). | `390 KB` | [**⬇️ Tải `AdobeSpeedCleaner_CLI.exe`**](https://github.com/hoangdiep99/adobe-speed-cleaner/releases/latest/download/AdobeSpeedCleaner_CLI.exe) |
+| 🔐 **`SHA256SUMS.txt`** *(Chữ ký băm)* | Tệp mã băm SHA-256 tự động xuất từ `Build.ps1` dùng để đối chiếu toàn vẹn & Auto-Update. | `1 KB` | [**⬇️ Tải `SHA256SUMS.txt`**](https://github.com/hoangdiep99/adobe-speed-cleaner/releases/latest/download/SHA256SUMS.txt) |
 
-> 🔐 **SHA-256 (`AdobeSpeedCleaner.exe` v2.6.1):** `bcda4c380fac72667dd69c96fb981525080df356abab9dff157e53b307e1bac5`
-
----
-
-## 🌟 6 Tab Tính Năng Toàn Diện Trên Bản Pro Studio v2.6.1
-
-### 🧹 Tab 1: Dọn 7 Nhóm Cache Đa Luồng + Biểu Đồ Trực Quan & Trực Khay Hệ Thống
-- Dọn siêu tốc **7 nhóm Cache an toàn 100%**: Scratch Disk (`Photoshop Temp*`, `ai temp*`, `cr_sdk_*.tmp`), `Media Cache` Premiere/AE, `Camera Raw Cache2`, `CCX Welcome` Home Screen, Font Cache & CEP/WebView2, Bridge Cache và Crash/Logs.
-- **📌 Chế độ Ẩn xuống Khay hệ thống (`0% CPU`)**: Tự động canh ổ Scratch Disk và bật cảnh báo nóng nếu ổ `C:` tụt dưới `15 GB` ngay giữa ca làm việc, kèm menu chuột phải **Dọn nóng / Bật Turbo / Fix Remove Tool**.
-
-### 📦 Tab 2: Bảng Quản Lý Chuyển Ổ Đa Thư Mục (`Windows Junction mklink /J`)
-- Di chuyển **4 thư mục "ngốn ổ C:" nặng nhất của Adobe** sang ổ đĩa phụ mà không mất một tệp nào: *Creative Cloud Libraries*, *Camera Raw AI ModelZoo*, *UXP PluginsStorage* và *Motion Graphics Templates (`.mogrt`)*.
-- Tự nhận diện phần cứng `[NVMe SSD]` / `[SSD]` / `[HDD Cơ]` và hỗ trợ **`↩ Hoàn tác về C:`** 1 chạm.
-
-### 🎒 Tab 3: Sao Lưu "Đồ Nghề" Adobe, Đồng Bộ Giữa 2 Bản PS & Quản Lý Plugin
-- **📦 Xuất & Nạp trọn bộ Đồ Nghề (`.ZIP`)**: Đóng gói toàn bộ Preset màu Camera Raw & Lightroom, Actions, Brushes, Phím tắt, Workspace Photoshop, kho 3D LUTs và UXP/CEP Panels cá nhân để mang sang máy mới chỉ trong 1 nốt nhạc.
-- **🔄 Đồng bộ 1 chạm giữa 2 phiên bản Photoshop** (VD: từ `Adobe Photoshop 2021` sang `Adobe Photoshop 2026`).
-- **🔓 Mở khóa chữ ký CEP Panel (`PlayerDebugMode` từ `CSXS.7` đến `CSXS.27`)** 1 chạm + Liệt kê toàn bộ Plugin, CEP Panel, UXP & Filter `.8bf` đang cài trên máy kèm dung lượng và nút mở nhanh thư mục cài đặt.
-
-### 📸 Tab 4: Bộ Công Cụ Chuyên Biệt Cho Lightroom Classic
-- Tự động đọc cấu hình `.agprefs` liệt kê các Catalog `.lrcat` đang dùng, hỗ trợ **🔓 Mở khóa `.lrcat.lock`**, **🧹 Dọn `Previews.lrdata`** (giữ nguyên 100% màu `.lrcat` và AI Mask `.lrcat-data`), và **🗂 Giữ 3 bản Backup mới nhất**.
-
-### 🚑 Tab 5: Đặc Trị Lỗi Remove Tool 2026, Cứu Hộ File Crash & Tinh Chỉnh Wacom
-- **🪄 Sửa lỗi Remove Tool, Neural Filters & CloudAI (Photoshop 2024–2026 / Beta)**: Tự đóng PS → Làm mới `UXP\PluginsStorage\PHSP` & `Settings\CloudAI` + dọn `%TEMP%\*.tmp` mà **giữ nguyên tài khoản đăng nhập của các Plugin UXP ngoài (`External`)**, không cần chạy quyền Admin và tự mở lại Photoshop.
-- **🖊️ Sửa lỗi trễ bút vẽ Wacom / Huion (`UseSystemStylus 0`)** & **🛡️ Khóa Services quét ngầm `AGSService` / `AGMService`**.
-- **🛑 Buộc đóng riêng đúng ứng dụng Adobe đang bị treo (`Not Responding`)** mà không ảnh hưởng các app khác đang làm dở.
-- **🚑 Cứu tệp `AutoRecover` khẩn cấp ra thẳng Desktop** khi Photoshop / Illustrator / Premiere / After Effects vừa bị văng ngang chưa kịp lưu.
-
-### 🔬 Tab 6: Smart Config Inspector (Tự Đọc Cấu Hình Bắt Lỗi), Turbo Mode & Auto-Update
-- **🔬 Smart Config Inspector (Chấm điểm cấu hình `0–100` & Tự động sửa 1 chạm)**:
-  - Đọc trực tiếp file nhị phân `MachinePrefs.psp` của mọi bản Photoshop để phát hiện Scratch Disk trỏ nhầm vào ổ `HDD Cơ` hoặc GPU OpenGL/OpenCL bị tắt do lỗi `SnifferCrashes`.
-  - Đọc & cân chỉnh tỷ lệ phân bổ RAM `MemoryUsage64` chuẩn vàng (`75%` với máy `32 GB RAM`).
-  - Đọc trực tiếp `Lightroom Classic Preferences.agprefs`: kiểm tra ổ đĩa chứa `.lrcat` và tối ưu 1 chạm `useSmartPreviewsForDevelop = true` + Full GPU Compute/Export.
-  - Kiểm tra đường dẫn `Media Cache` của Premiere/AE (dời 1 chạm sang SSD phụ) & tắt cờ theo dõi thao tác ngầm `Adobe UsageCC / Dunamis (optin = 0)`.
-- Chẩn đoán GPU NVIDIA Driver, bản đồ `NVMe SSD` vs `HDD Cơ`, lập lịch tự động dọn ẩn Chủ Nhật hàng tuần + **✨ Tự động cập nhật bản mới 1 chạm từ GitHub Releases**.
+```text
+25da6c23ebc5e0580921beca59fbabf6c706ac0c24bc7aee5887b68cccc95046  AdobeSpeedCleaner.exe
+dcbbcc888cfd4599b52c00d4f2b76a095a19542a105e84efbb67271a6405ac19  AdobeSpeedCleaner_CLI.exe
+```
 
 ---
 
-## 🛠️ Tự Biên Dịch Từ Mã Nguồn (Build from Source)
+## 🛡️ Điểm Mới Đột Phá Trên Nhánh `v2.7.0 Stable`
+
+1. **Snapshot `manifest.json` & Hoàn Tác Độc Lập Từng Cờ Cấu Hình (`%LocalAppData%\AdobeSpeedCleaner\Snapshots\<timestamp>\`)**:
+   - Mọi thao tác sửa `MachinePrefs.psp`, `.agprefs`, `PSUserConfig.txt`, `MemoryUsage64`, `Media Cache` hay `UsageCC` đều tự động lưu bản chụp kèm `manifest.json` (mã băm `SHA-256` gốc + giá trị Registry cũ).
+   - Hỗ trợ nút **`↩ Hoàn tác mục này`** ngay trên từng dòng cấu hình mà không kéo theo reset toàn bộ Workspace hay Preset.
+2. **Safe Config Patcher (Kiểm Chứng Schema — Không Ghi Mù)**:
+   - Tự động kiểm chứng chữ ký Adobe ActionDescriptor, tính duy nhất của token và miền giá trị byte (`0x00`/`0x01`) trước khi sửa nhị phân. Nếu phiên bản Adobe mới đổi cấu trúc lệch Schema, công cụ tự động chuyển sang **`🔒 READ-ONLY • KHÁC SCHEMA`** thay vì ghi đè sai offset.
+3. **Pre-flight Lock Check (`rstrtmgr.dll`) & Transaction Junction Có Rollback**:
+   - Quét trực tiếp Windows Restart Manager (`rstrtmgr.dll`) để chỉ đích danh tiến trình đang giữ khóa (`Photoshop.exe`, `Bridge.exe`, `Adobe Desktop Service`, `CCXProcess`...) trước khi chạy `mklink /J`.
+   - Quy trình Transaction: *Copy sang `_StagingTemp` -> Đối chiếu khớp 100% số tệp, byte & mã băm `SHA-256` -> Đổi tên gốc thành `*.old_pending` -> Tạo Junction -> Lỗi ở bất kỳ bước nào tự động Rollback nguyên trạng ổ `C:`*.
+   - Tách bạch rõ trạng thái báo cáo **`OK`**, **`Skipped (Đang khóa)`**, **`Failed`** kèm tệp nhật ký `%LocalAppData%\AdobeSpeedCleaner\Logs\operations.log`.
+4. **Tách Bạch Quyền `[User]` / `[Admin]`, Chế Độ Service Theo Phiên & Auto-Update Fail-Closed**:
+   - Gắn nhãn rõ `[User]` (không cần Admin) và `[Admin]` (hỏi UAC) ngay trên từng nút bấm.
+   - Bổ sung chế độ **`⏸ Tạm dừng theo phiên [Admin]`** (khuyên dùng để không ảnh hưởng cập nhật/đồng bộ Creative Cloud) và nút **`↩ Khôi phục [Admin]`** 1 chạm bên cạnh chế độ khóa cố định `AGSService`/`AGMService`.
+   - Auto-Update tải trực tiếp `SHA256SUMS.txt` từ GitHub Release để đối chiếu `SHA-256` + kiểm tra cấu trúc PE/Authenticode và tráo đổi **Atomic sau khi ứng dụng thoát** (nếu thiếu hoặc lệch hash tự động hủy ngay).
+
+---
+
+## 💻 Tham Số Dòng Lệnh (CLI Dành Cho Kỹ Thuật Viên)
+
+```powershell
+# 1. Quét báo cáo tổng thể (Điểm Smart Config, Cache, Junction, 30+ Plugins, Lightroom, Phần cứng)
+.\dist\AdobeSpeedCleaner_CLI.exe --scan-only
+
+# 2. Chạy thử mô phỏng dọn dẹp (Dry-Run: Báo cáo chi tiết nhưng KHÔNG xóa bất kỳ tệp nào)
+.\dist\AdobeSpeedCleaner_CLI.exe --auto-clean --dry-run
+
+# 3. Tự động dọn & chỉ định thư mục lưu Snapshot tùy chỉnh
+.\dist\AdobeSpeedCleaner_CLI.exe --auto-clean-if-idle --snapshot-dir "D:\Studio_Backups\ASC_Snapshots"
+
+# 4. Đối chiếu mã băm SHA-256 trong script triển khai (Exit 0 = Khớp, Exit 3 = Lệch Hash)
+.\dist\AdobeSpeedCleaner_CLI.exe --verify-sha256 .\dist\AdobeSpeedCleaner.exe 25da6c23ebc5e0580921beca59fbabf6c706ac0c24bc7aee5887b68cccc95046
+
+# 5. Chạy bộ Unit Self-Test kiểm chứng Snapshot/Revert, SafeBinaryPatcher & PE Verifier
+.\dist\AdobeSpeedCleaner_CLI.exe --self-test
+```
+
+- **Mã thoát chuẩn (Standard Exit Codes):** `0` = Thành công hoàn toàn (`OK`), `1` = Lỗi cú pháp/lỗi chung, `2` = Có tệp đang bị khóa hoặc tạm hoãn (`Locked / Partial`), `3` = Lệch mã băm xác thực (`SHA-256 Mismatch`).
+
+---
+
+## 🛠️ Tự Biên Dịch Từ Mã Nguồn (Tự Động Sinh `SHA256SUMS.txt`)
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\Build.ps1

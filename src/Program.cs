@@ -16,13 +16,13 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using WinForms = System.Windows.Forms;
 
-[assembly: AssemblyTitle("Adobe Speed Cleaner Pro v2.6.1")]
-[assembly: AssemblyDescription("Trung tâm Dọn Cache, Chuyển ổ Junction, Sao lưu Đồ nghề, Smart Config Inspector & Cứu hộ Adobe")]
+[assembly: AssemblyTitle("Adobe Speed Cleaner Pro v2.7.0")]
+[assembly: AssemblyDescription("Trung tâm Dọn Cache, Transaction Junction, Safe Config Patcher + Snapshot & Cứu hộ Adobe")]
 [assembly: AssemblyCompany("DIP Studio")]
 [assembly: AssemblyProduct("Adobe Speed Cleaner Pro")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 DIP Studio")]
-[assembly: AssemblyVersion("2.6.1.0")]
-[assembly: AssemblyFileVersion("2.6.1.0")]
+[assembly: AssemblyVersion("2.7.0.0")]
+[assembly: AssemblyFileVersion("2.7.0.0")]
 [assembly: ComVisible(false)]
 
 namespace AdobeSpeedCleaner
@@ -32,6 +32,13 @@ namespace AdobeSpeedCleaner
         [DllImport("user32.dll")]
         private static extern bool SetProcessDPIAware();
 
+        // Standard CLI Exit Codes for Technicians & Deployment Scripts:
+        // 0 = OK, 1 = General CLI Usage/Error, 2 = Locked / Skipped / Partial, 3 = SHA-256 / Integrity Mismatch
+        public const int ExitOk = 0;
+        public const int ExitError = 1;
+        public const int ExitLockedOrPartial = 2;
+        public const int ExitHashMismatch = 3;
+
         [STAThread]
         public static int Main(string[] args)
         {
@@ -39,25 +46,60 @@ namespace AdobeSpeedCleaner
 
             if (args != null && args.Length > 0)
             {
-                if (string.Equals(args[0], "--scan-only", StringComparison.OrdinalIgnoreCase))
+                bool dryRun = false;
+                string primaryCmd = null;
+                List<string> positional = new List<string>();
+
+                for (int i = 0; i < args.Length; i++)
+                {
+                    string a = args[i] ?? "";
+                    if (string.Equals(a, "--dry-run", StringComparison.OrdinalIgnoreCase))
+                    {
+                        dryRun = true;
+                    }
+                    else if (string.Equals(a, "--snapshot-dir", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                    {
+                        SnapshotEngine.CustomSnapshotRoot = args[++i];
+                    }
+                    else if (a.StartsWith("--snapshot-dir=", StringComparison.OrdinalIgnoreCase))
+                    {
+                        SnapshotEngine.CustomSnapshotRoot = a.Substring("--snapshot-dir=".Length).Trim('"');
+                    }
+                    else if (primaryCmd == null && a.StartsWith("--", StringComparison.Ordinal))
+                    {
+                        primaryCmd = a;
+                    }
+                    else
+                    {
+                        positional.Add(a);
+                    }
+                }
+
+                if (string.Equals(primaryCmd, "--scan-only", StringComparison.OrdinalIgnoreCase))
                     return RunCliScanOnly();
-                if (string.Equals(args[0], "--auto-clean", StringComparison.OrdinalIgnoreCase))
-                    return RunCliAutoClean(false);
-                if (string.Equals(args[0], "--auto-clean-if-idle", StringComparison.OrdinalIgnoreCase))
-                    return RunCliAutoClean(true);
-                if (string.Equals(args[0], "--verify-ui", StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(primaryCmd, "--auto-clean", StringComparison.OrdinalIgnoreCase))
+                    return RunCliAutoClean(false, dryRun);
+                if (string.Equals(primaryCmd, "--auto-clean-if-idle", StringComparison.OrdinalIgnoreCase))
+                    return RunCliAutoClean(true, dryRun);
+                if (dryRun && primaryCmd == null)
+                    return RunCliAutoClean(false, true);
+                if (string.Equals(primaryCmd, "--verify-sha256", StringComparison.OrdinalIgnoreCase))
+                    return RunCliVerifySha256(positional);
+                if (string.Equals(primaryCmd, "--self-test", StringComparison.OrdinalIgnoreCase))
+                    return RunCliUnitSelfTests();
+                if (string.Equals(primaryCmd, "--verify-ui", StringComparison.OrdinalIgnoreCase))
                 {
                     Application testApp = new Application();
                     MainWindowController testCtrl = new MainWindowController();
                     testCtrl.DisposeTray();
-                    Console.WriteLine("UI_V25_VERIFY_OK: " + testCtrl.Window.Title);
-                    return 0;
+                    Console.WriteLine("UI_V27_VERIFY_OK: " + testCtrl.Window.Title);
+                    return ExitOk;
                 }
-                if (string.Equals(args[0], "--ping-telemetry", StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(primaryCmd, "--ping-telemetry", StringComparison.OrdinalIgnoreCase))
                 {
                     bool ok = TelemetryService.SendAppOpenSync();
                     Console.WriteLine("TELEMETRY_PING: " + (ok ? "OK" : "FAIL") + " | DeviceHash=" + TelemetryService.GetAnonymousDeviceId());
-                    return ok ? 0 : 1;
+                    return ok ? ExitOk : ExitError;
                 }
             }
 
@@ -84,9 +126,9 @@ namespace AdobeSpeedCleaner
             int smartScore;
             List<SmartConfigFinding> findings = SmartConfigAndProfileService.InspectAllAdobeConfigs(out smartScore);
 
-            Console.WriteLine("=== ADOBE SPEED CLEANER PRO v2.6.1 - BAO CAO TONG THE ===");
-            Console.WriteLine(string.Format(">>> DIEM CAU HINH THONG MINH (SMART CONFIG SCORE): {0}/100 ({1} hang muc)",
-                smartScore, findings.Count));
+            Console.WriteLine("=== ADOBE SPEED CLEANER PRO v2.7.0 STABLE - BAO CAO TONG THE ===");
+            Console.WriteLine(string.Format(">>> DIEM CAU HINH THONG MINH (SMART CONFIG SCORE): {0}/100 ({1} hang muc) | SnapshotDir: {2}",
+                smartScore, findings.Count, SnapshotEngine.GetSnapshotRootDirectory()));
             foreach (SmartConfigFinding f in findings)
             {
                 Console.WriteLine(string.Format("  [{0}] {1} -> {2}", f.BadgeText, f.Title, f.CurrentValueText));
@@ -116,8 +158,9 @@ namespace AdobeSpeedCleaner
             return 0;
         }
 
-        private static int RunCliAutoClean(bool skipIfAdobeOpen)
+        private static int RunCliAutoClean(bool skipIfAdobeOpen, bool dryRun)
         {
+            Console.OutputEncoding = Encoding.UTF8;
             try
             {
                 SystemStatusSummary sys = CleanerEngine.GetSystemStatus();
@@ -125,26 +168,157 @@ namespace AdobeSpeedCleaner
 
                 if (skipIfAdobeOpen && sys.RunningCreativeApps.Count > 0)
                 {
-                    File.AppendAllText(logPath, string.Format("[{0:dd/MM/yyyy HH:mm}] Tạm hoãn tự dọn do đang mở: {1}{2}",
-                        DateTime.Now, string.Join(", ", sys.RunningCreativeApps.ToArray()), Environment.NewLine), Encoding.UTF8);
-                    return 0;
+                    string skipMsg = string.Format("[{0:dd/MM/yyyy HH:mm}] [SKIPPED_LOCKED] Tạm hoãn tự dọn do đang mở: {1}",
+                        DateTime.Now, string.Join(", ", sys.RunningCreativeApps.ToArray()));
+                    if (!dryRun)
+                        File.AppendAllText(logPath, skipMsg + Environment.NewLine, Encoding.UTF8);
+                    Console.WriteLine(skipMsg);
+                    return ExitLockedOrPartial;
                 }
 
                 List<CacheCategoryItem> cats = CleanerEngine.BuildDefaultCategories();
                 CleanerEngine.ScanCategories(cats);
-                CleanResultSummary res = CleanerEngine.CleanSelectedCategories(cats, null);
-                int killed;
-                long ramFreed;
-                CleanerEngine.StopAdobeBackgroundProcesses(out killed, out ramFreed);
+                CleanResultSummary res = CleanerEngine.CleanSelectedCategories(cats, null, dryRun);
 
-                string entry = string.Format("[{0:dd/MM/yyyy HH:mm}] Đã tự động dọn {1} ({2} tệp) & giải phóng {3} RAM.",
-                    DateTime.Now, FormatUtils.FormatBytes(res.BytesFreed), res.FilesDeleted, FormatUtils.FormatBytes(ramFreed));
-                File.AppendAllText(logPath, entry + Environment.NewLine, Encoding.UTF8);
+                int killed = 0;
+                long ramFreed = 0;
+                if (!dryRun)
+                    CleanerEngine.StopAdobeBackgroundProcesses(out killed, out ramFreed);
 
-                if (!skipIfAdobeOpen) Console.WriteLine(entry);
+                string entry = string.Format("[{0:dd/MM/yyyy HH:mm}] {1} Giải phóng: {2} ({3} tệp) | OK={4} nhóm, Skipped(Locked)={5} tệp, Failed={6} tệp | RAM={7}.",
+                    DateTime.Now,
+                    dryRun ? "[DRY-RUN SIMULATION]" : "[AUTO-CLEAN]",
+                    FormatUtils.FormatBytes(res.BytesFreed),
+                    res.FilesDeleted,
+                    res.CategoriesOk,
+                    res.FilesSkippedLocked,
+                    res.FilesFailed,
+                    FormatUtils.FormatBytes(ramFreed));
+
+                if (!dryRun)
+                    File.AppendAllText(logPath, entry + Environment.NewLine, Encoding.UTF8);
+
+                if (!skipIfAdobeOpen || dryRun)
+                {
+                    Console.WriteLine(entry);
+                    foreach (string l in res.Logs) Console.WriteLine("  " + l);
+                }
+
+                return res.HasLockedOrFailed ? ExitLockedOrPartial : ExitOk;
             }
-            catch { }
-            return 0;
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine("AUTO_CLEAN_ERROR: " + ex.Message);
+                return ExitError;
+            }
+        }
+
+        private static int RunCliVerifySha256(List<string> positional)
+        {
+            Console.OutputEncoding = Encoding.UTF8;
+            if (positional == null || positional.Count < 2)
+            {
+                Console.Error.WriteLine("Usage: AdobeSpeedCleaner_CLI.exe --verify-sha256 <file_path> <expected_sha256>");
+                return ExitError;
+            }
+
+            string filePath = positional[0];
+            string expected = positional[1].Trim().ToLowerInvariant();
+            if (!File.Exists(filePath))
+            {
+                Console.Error.WriteLine("VERIFY_ERROR: File not found: " + filePath);
+                return ExitError;
+            }
+
+            string actual = SnapshotEngine.ComputeSha256Hex(filePath);
+            if (!string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase))
+            {
+                Console.WriteLine("SHA256_MISMATCH: expected=" + expected + " actual=" + actual);
+                return ExitHashMismatch;
+            }
+
+            Console.WriteLine("SHA256_OK: " + actual);
+            return ExitOk;
+        }
+
+        private static int RunCliUnitSelfTests()
+        {
+            Console.OutputEncoding = Encoding.UTF8;
+            string tempTestRoot = Path.Combine(Path.GetTempPath(), "ASC_SelfTest_" + Guid.NewGuid().ToString("N"));
+            string prevSnapRoot = SnapshotEngine.CustomSnapshotRoot;
+            string testRegSubKey = @"Software\AdobeSpeedCleaner\SelfTestTemp";
+
+            try
+            {
+                Directory.CreateDirectory(tempTestRoot);
+                SnapshotEngine.CustomSnapshotRoot = Path.Combine(tempTestRoot, "Snapshots");
+
+                // Test 1: Snapshot & Revert (File + SHA-256 + HKCU Registry)
+                string dummyFile = Path.Combine(tempTestRoot, "DummyPrefs.agprefs");
+                File.WriteAllText(dummyFile, "prefs = {\r\n\tuseGPUCompute = false,\r\n}", Encoding.UTF8);
+                using (Microsoft.Win32.RegistryKey rk = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(testRegSubKey))
+                {
+                    rk.SetValue("MemoryUsage64", 70, Microsoft.Win32.RegistryValueKind.DWord);
+                }
+
+                ConfigSnapshotBuilder sb = new ConfigSnapshotBuilder("unit_test_item", "SelfTest");
+                sb.CaptureFile(dummyFile);
+                sb.CaptureHkcuValue(testRegSubKey, "MemoryUsage64");
+                sb.CommitManifest("unit_test_item");
+
+                File.WriteAllText(dummyFile, "prefs = {\r\n\tuseGPUCompute = true,\r\n}", Encoding.UTF8);
+                using (Microsoft.Win32.RegistryKey rk = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(testRegSubKey))
+                {
+                    rk.SetValue("MemoryUsage64", 85, Microsoft.Win32.RegistryValueKind.DWord);
+                }
+
+                SnapshotEngine.RevertLatestSnapshotForFinding("unit_test_item");
+                string restoredContent = File.ReadAllText(dummyFile, Encoding.UTF8);
+                int restoredRegVal = 0;
+                using (Microsoft.Win32.RegistryKey rk = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(testRegSubKey, false))
+                {
+                    restoredRegVal = Convert.ToInt32(rk.GetValue("MemoryUsage64", 0));
+                }
+
+                if (restoredContent.IndexOf("false", StringComparison.Ordinal) < 0 || restoredRegVal != 70)
+                    throw new Exception("Test 1 Failed: Snapshot revert did not restore exact file/registry values.");
+                Console.WriteLine("[PASS] Test 1: ConfigSnapshotBuilder + SHA-256 Manifest + Per-Item Revert");
+
+                // Test 2: SafeBinaryPatcher Schema Validation & Drift Rejection
+                byte[] validBuf = Encoding.GetEncoding(28591).GetBytes("8B64GeneralPreferences__ScrDVlLs____openglEnabledbool\x00__CLComputebool\x00__SnifferCrasheslong\x00\x00\x00\x02____");
+                string msgOk;
+                SafePatchStatus stOk = SafeBinaryPatcher.TryPatchMachinePrefsBuffer(validBuf, out msgOk);
+                if (stOk != SafePatchStatus.Success)
+                    throw new Exception("Test 2A Failed: Expected valid ActionDescriptor buffer to patch cleanly: " + msgOk);
+
+                byte[] driftedBuf = Encoding.GetEncoding(28591).GetBytes("8B64GeneralPreferences__openglEnabledbool\x7F____"); // 0x7F is invalid bool byte!
+                string msgDrift;
+                SafePatchStatus stDrift = SafeBinaryPatcher.TryPatchMachinePrefsBuffer(driftedBuf, out msgDrift);
+                if (stDrift != SafePatchStatus.SkippedSchemaMismatch)
+                    throw new Exception("Test 2B Failed: Expected schema-drifted buffer to return SkippedSchemaMismatch.");
+                Console.WriteLine("[PASS] Test 2: SafeBinaryPatcher Schema Validation & Read-Only Drift Guard");
+
+                // Test 3: PE & Authenticode Verifier on self binary
+                string selfExe = Assembly.GetExecutingAssembly().Location;
+                string sigInfo;
+                if (!RescueAndTweaksService.VerifyExecutablePeAndOptionalAuthenticode(selfExe, out sigInfo))
+                    throw new Exception("Test 3 Failed: Self binary failed PE/Authenticode check.");
+                Console.WriteLine("[PASS] Test 3: PE & Authenticode Verifier (" + sigInfo + ")");
+
+                Console.WriteLine("ALL_SELF_TESTS_PASSED");
+                return ExitOk;
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine("SELF_TEST_FAILED: " + ex.Message);
+                return ExitError;
+            }
+            finally
+            {
+                SnapshotEngine.CustomSnapshotRoot = prevSnapRoot;
+                try { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(testRegSubKey, false); } catch { }
+                try { if (Directory.Exists(tempTestRoot)) Directory.Delete(tempTestRoot, true); } catch { }
+            }
         }
     }
 
@@ -241,11 +415,16 @@ namespace AdobeSpeedCleaner
         private TextBlock _txtWacomStatus;
         private Button _btnEnableWacomFix;
         private Button _btnDisableWacomFix;
+        private Button _btnRevertWacomSnap;
         private TextBlock _txtAgsServiceStatus;
+        private Button _btnStopAgsSession;
         private Button _btnLockAgsServices;
+        private Button _btnRestoreAgsDefault;
 
-        // Tab 6 Controls (Smart Config Inspector, Health, Turbo, Schedule, Prefs Reset, Update, Log)
+        // Tab 6 Controls (Smart Config Inspector, Snapshots, Health, Turbo, Schedule, Prefs Reset, Update, Log)
         private TextBlock _txtSmartScoreTitle;
+        private Button _btnOpenSnapshotsFolder;
+        private Button _btnOpenOpsLog;
         private Button _btnAutoFixAllConfigs;
         private CheckBox _chkTurboStopServices;
         private Button _btnRunTurboTab;
@@ -310,7 +489,7 @@ namespace AdobeSpeedCleaner
             try
             {
                 _trayIcon = new WinForms.NotifyIcon();
-                _trayIcon.Text = "Adobe Speed Cleaner Pro v2.6.1 (Trực bảo vệ Scratch Disk)";
+                _trayIcon.Text = "Adobe Speed Cleaner Pro v2.7.0 (Trực bảo vệ Scratch Disk)";
                 try
                 {
                     string exePath = Assembly.GetExecutingAssembly().Location;
@@ -409,7 +588,7 @@ namespace AdobeSpeedCleaner
             Window.Hide();
             if (_trayIcon != null)
             {
-                _trayIcon.ShowBalloonTip(2500, "Adobe Speed Cleaner Pro v2.6.1",
+                _trayIcon.ShowBalloonTip(2500, "Adobe Speed Cleaner Pro v2.7.0",
                     "Đang trực nhẹ ở khay hệ thống (0% CPU) để canh dung lượng Scratch Disk. Nhấp đúp để mở lại.",
                     WinForms.ToolTipIcon.Info);
             }
@@ -428,7 +607,7 @@ namespace AdobeSpeedCleaner
             string xaml = @"
 <Window xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'
         xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'
-        Title='Adobe Speed Cleaner Pro v2.6.1 — Trung Tâm Tối Ưu, Đồ Nghề, Soi Cấu Hình &amp; Cứu Hộ Adobe'
+        Title='Adobe Speed Cleaner Pro v2.7.0 — Trung Tâm Tối Ưu, Safe Patch + Snapshot, Junction &amp; Cứu Hộ Adobe'
         Width='1140' Height='795' MinWidth='990' MinHeight='680'
         WindowStartupLocation='CenterScreen'
         Background='#0B1120' Foreground='#F8FAFC'
@@ -589,10 +768,10 @@ namespace AdobeSpeedCleaner
                     <StackPanel Orientation='Horizontal' VerticalAlignment='Center'>
                         <TextBlock Text='Adobe Speed Cleaner' FontSize='19.5' FontWeight='Bold' Foreground='#F8FAFC' Margin='0,0,8,0'/>
                         <Border Background='#064E3B' BorderBrush='#10B981' BorderThickness='1' CornerRadius='5' Padding='7,1' VerticalAlignment='Center'>
-                            <TextBlock Text='PRO STUDIO v2.6.1' FontSize='10.2' FontWeight='Bold' Foreground='#6EE7B7'/>
+                            <TextBlock Text='PRO STUDIO v2.7 STABLE' FontSize='10.2' FontWeight='Bold' Foreground='#6EE7B7'/>
                         </Border>
                     </StackPanel>
-                    <TextBlock Text='Dọn Cache • Chuyển ổ Junction • Sao lưu &amp; Đồng bộ Đồ nghề • Tự đọc File Cấu hình bắt lỗi • Fix Remove Tool &amp; Cứu hộ'
+                    <TextBlock Text='Dọn Cache • Transaction Junction (rstrtmgr) • Safe Config Patcher + Snapshot Revert • Fix Remove Tool &amp; Cứu hộ'
                                FontSize='11.5' Foreground='#94A3B8' Margin='0,2,0,0'/>
                 </StackPanel>
             </StackPanel>
@@ -904,7 +1083,7 @@ namespace AdobeSpeedCleaner
                             </StackPanel>
                             <StackPanel Grid.Column='1' Orientation='Horizontal' VerticalAlignment='Center'>
                                 <Button x:Name='BtnEnablePlayerDebug' Style='{StaticResource PrimaryButton}' Padding='11,5' FontSize='11.5' Margin='0,0,7,0'
-                                        Content='🔓 Fix lỗi Panel chưa ký số (PlayerDebugMode)'/>
+                                        Content='🔓 Fix Panel chưa ký số (PlayerDebugMode) [User]'/>
                                 <Button x:Name='BtnRefreshPlugins' Style='{StaticResource SecondaryButton}' Padding='10,5' FontSize='11.5'
                                         Content='🔄 Làm mới'/>
                             </StackPanel>
@@ -1037,7 +1216,7 @@ namespace AdobeSpeedCleaner
                                         <TextBlock Text='🪄 Sửa Lỗi Remove Tool, Neural Filters &amp; CloudAI (Photoshop 2024–2026 / Beta)'
                                                    FontSize='13.5' FontWeight='Bold' Foreground='#F8FAFC' Margin='0,0,8,0'/>
                                         <Border Background='#064E3B' CornerRadius='4' Padding='6,1.5'>
-                                            <TextBlock Text='NÂNG CẤP TỪ FIX_REMOVETOOL.BAT • KHÔNG CẦN ADMIN' Foreground='#6EE7B7' FontSize='9.5' FontWeight='Bold'/>
+                                            <TextBlock Text='[USER] • KHÔNG CẦN ADMIN • GIỮ LOGIN PLUGIN' Foreground='#6EE7B7' FontSize='9.5' FontWeight='Bold'/>
                                         </Border>
                                     </WrapPanel>
                                     <TextBlock FontSize='11.5' Foreground='#94A3B8' TextWrapping='Wrap' Margin='0,3,0,7'
@@ -1050,39 +1229,59 @@ namespace AdobeSpeedCleaner
                                     </WrapPanel>
                                 </StackPanel>
                                 <Button x:Name='BtnFixRemoveToolNow' Grid.Column='1' Style='{StaticResource SuccessButton}' VerticalAlignment='Center'
-                                        Padding='14,8' Content='🪄 Fix Remove Tool ngay'/>
+                                        Padding='14,8' Content='🪄 Fix Remove Tool [User]'/>
                             </Grid>
                         </Border>
 
-                        <!-- 1. Studio Quick Tweaks: Wacom Ink Fix & AGS Telemetry Service Locker -->
+                        <!-- 1. Studio Quick Tweaks: Wacom Ink Fix ([User] + Snapshot) & AGS Telemetry Service Control ([Admin] + Side-effect notice) -->
                         <Grid Margin='0,0,0,9'>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width='*'/>
                                 <ColumnDefinition Width='10'/>
-                                <ColumnDefinition Width='*'/>
+                                <ColumnDefinition Width='1.18*'/>
                             </Grid.ColumnDefinitions>
 
                             <Border Grid.Column='0' Style='{StaticResource CardStyle}'>
                                 <StackPanel>
-                                    <TextBlock Text='🖊️ Sửa Lỗi Trễ Bút Vẽ Wacom / Huion (Windows Ink Delay)' FontSize='13' FontWeight='Bold' Foreground='#F8FAFC'/>
-                                    <TextBlock x:Name='TxtWacomStatus' FontSize='11.4' Foreground='#94A3B8' TextWrapping='Wrap' Margin='0,4,0,9'
-                                               Text='Tạo cấu hình PSUserConfig.txt (UseSystemStylus 0) tắt vòng tròn giữ chuột phải gây khựng nét cọ khi chấm Retouch.'/>
-                                    <StackPanel Orientation='Horizontal'>
-                                        <Button x:Name='BtnEnableWacomFix' Style='{StaticResource PrimaryButton}' Padding='11,5.5' FontSize='11.5' Margin='0,0,7,0'
-                                                Content='🖊️ Bật Fix mượt bút Wacom'/>
-                                        <Button x:Name='BtnDisableWacomFix' Style='{StaticResource SecondaryButton}' Padding='10,5.5' FontSize='11.5'
-                                                Content='Mặc định'/>
-                                    </StackPanel>
+                                    <WrapPanel Orientation='Horizontal' VerticalAlignment='Center'>
+                                        <TextBlock Text='🖊️ Sửa Trễ Bút Vẽ Wacom / Huion' FontSize='13' FontWeight='Bold' Foreground='#F8FAFC' Margin='0,0,7,0'/>
+                                        <Border Background='#064E3B' CornerRadius='4' Padding='5,1'>
+                                            <TextBlock Text='[USER] • SNAPSHOT' Foreground='#6EE7B7' FontSize='9.2' FontWeight='Bold'/>
+                                        </Border>
+                                    </WrapPanel>
+                                    <TextBlock x:Name='TxtWacomStatus' FontSize='11.3' Foreground='#94A3B8' TextWrapping='Wrap' Margin='0,4,0,9'
+                                               Text='Cập nhật riêng dòng UseSystemStylus 0 trong PSUserConfig.txt (tự lưu Snapshot &amp; bảo toàn các cờ cấu hình riêng khác).'/>
+                                    <WrapPanel Orientation='Horizontal'>
+                                        <Button x:Name='BtnEnableWacomFix' Style='{StaticResource PrimaryButton}' Padding='10,5.5' FontSize='11.3' Margin='0,0,6,4'
+                                                Content='🖊️ Bật mượt bút [User]'/>
+                                        <Button x:Name='BtnDisableWacomFix' Style='{StaticResource SecondaryButton}' Padding='9,5.5' FontSize='11.3' Margin='0,0,6,4'
+                                                Content='Gỡ cờ Stylus'/>
+                                        <Button x:Name='BtnRevertWacomSnap' Style='{StaticResource SecondaryButton}' Padding='9,5.5' FontSize='11.3' Margin='0,0,0,4'
+                                                Content='↩ Hoàn tác Snapshot'/>
+                                    </WrapPanel>
                                 </StackPanel>
                             </Border>
 
                             <Border Grid.Column='2' Style='{StaticResource CardStyle}'>
                                 <StackPanel>
-                                    <TextBlock Text='🛡️ Khóa Dịch Vụ Quét Ngầm Adobe Genuine &amp; Telemetry' FontSize='13' FontWeight='Bold' Foreground='#F8FAFC'/>
-                                    <TextBlock x:Name='TxtAgsServiceStatus' FontSize='11.4' Foreground='#94A3B8' TextWrapping='Wrap' Margin='0,4,0,9'
+                                    <WrapPanel Orientation='Horizontal' VerticalAlignment='Center'>
+                                        <TextBlock Text='🛡️ Dịch Vụ Nền Adobe Genuine &amp; Update' FontSize='13' FontWeight='Bold' Foreground='#F8FAFC' Margin='0,0,7,0'/>
+                                        <Border Background='#3F2E18' CornerRadius='4' Padding='5,1'>
+                                            <TextBlock Text='[ADMIN] • UAC' Foreground='#FBBF24' FontSize='9.2' FontWeight='Bold'/>
+                                        </Border>
+                                    </WrapPanel>
+                                    <TextBlock x:Name='TxtAgsServiceStatus' FontSize='11.2' Foreground='#94A3B8' TextWrapping='Wrap' Margin='0,4,0,4'
                                                Text='Đang kiểm tra trạng thái AGSService / AGMService / AdobeUpdateService...'/>
-                                    <Button x:Name='BtnLockAgsServices' Style='{StaticResource SecondaryButton}' HorizontalAlignment='Left' Padding='11,5.5' FontSize='11.5'
-                                            Content='🛡️ Dừng &amp; Khóa Services quét ngầm (Admin)'/>
+                                    <TextBlock FontSize='10.8' Foreground='#FDBA74' TextWrapping='Wrap' Margin='0,0,0,8'
+                                               Text='⚠ Lưu ý: Khóa cố định Service có thể làm Creative Cloud báo lỗi khi cập nhật app hoặc đồng bộ Cloud. Ưu tiên dùng [⏸ Tạm dừng theo phiên]!'/>
+                                    <WrapPanel Orientation='Horizontal'>
+                                        <Button x:Name='BtnStopAgsSession' Style='{StaticResource PrimaryButton}' Padding='10,5.5' FontSize='11.2' Margin='0,0,6,4'
+                                                Content='⏸ Tạm dừng theo phiên [Admin]'/>
+                                        <Button x:Name='BtnLockAgsServices' Style='{StaticResource SecondaryButton}' Padding='9,5.5' FontSize='11.2' Margin='0,0,6,4'
+                                                Content='🔒 Khóa cố định [Admin]'/>
+                                        <Button x:Name='BtnRestoreAgsDefault' Style='{StaticResource SecondaryButton}' Padding='9,5.5' FontSize='11.2' Margin='0,0,0,4'
+                                                Content='↩ Khôi phục [Admin]'/>
+                                    </WrapPanel>
                                 </StackPanel>
                             </Border>
                         </Grid>
@@ -1185,7 +1384,7 @@ namespace AdobeSpeedCleaner
             <TabItem Header='🔬 6. Soi Cấu Hình &amp; Hệ Thống'>
                 <ScrollViewer VerticalScrollBarVisibility='Auto' Padding='11,9,11,7'>
                     <StackPanel>
-                        <!-- 0. SMART CONFIG INSPECTOR (READS REAL PS MachinePrefs.psp, LR .agprefs, Media Cache & UsageCC) -->
+                        <!-- 0. SMART CONFIG INSPECTOR (SAFE PATCH + PER-ITEM SNAPSHOT REVERT) -->
                         <Border Background='#16233B' BorderBrush='#3B82F6' BorderThickness='1.3' CornerRadius='10' Padding='14,11' Margin='0,0,0,9'>
                             <StackPanel>
                                 <Grid Margin='0,0,0,8'>
@@ -1195,13 +1394,19 @@ namespace AdobeSpeedCleaner
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Margin='0,0,12,0'>
                                         <TextBlock x:Name='TxtSmartScoreTitle'
-                                                   Text='🔬 Smart Config Inspector — Tự Đọc File Cấu Hình Adobe Để Bắt Lỗi Đặt Sai'
+                                                   Text='🔬 Smart Config Inspector — Safe Patch + Snapshot Khôi Phục Riêng Từng Mục'
                                                    FontSize='13.6' FontWeight='Bold' Foreground='#F8FAFC'/>
                                         <TextBlock FontSize='11.4' Foreground='#94A3B8' TextWrapping='Wrap' Margin='0,2,0,0'
-                                                   Text='Đọc trực tiếp MachinePrefs.psp (Scratch Disks &amp; GPU PS), MemoryUsage64, Lightroom .agprefs, đường dẫn Media Cache Premiere/AE &amp; cờ Telemetry UsageCC để đối chiếu với phần cứng thật!'/>
+                                                   Text='Kiểm chứng Schema trước khi sửa MachinePrefs.psp / .agprefs / Registry (nếu lệch cấu trúc sẽ tự báo Read-Only). Mọi thay đổi đều tự chụp Snapshot kèm manifest.json để hoàn tác riêng từng dòng!'/>
                                     </StackPanel>
-                                    <Button x:Name='BtnAutoFixAllConfigs' Grid.Column='1' Style='{StaticResource SuccessButton}' VerticalAlignment='Center'
-                                            Padding='13,7' FontSize='11.8' Content='✨ Tối ưu tất cả cấu hình lệch'/>
+                                    <StackPanel Grid.Column='1' Orientation='Horizontal' VerticalAlignment='Center'>
+                                        <Button x:Name='BtnOpenSnapshotsFolder' Style='{StaticResource SecondaryButton}' Padding='10,6.5' FontSize='11.3' Margin='0,0,6,0'
+                                                Content='📂 Snapshots'/>
+                                        <Button x:Name='BtnOpenOpsLog' Style='{StaticResource SecondaryButton}' Padding='10,6.5' FontSize='11.3' Margin='0,0,7,0'
+                                                Content='📜 File Log'/>
+                                        <Button x:Name='BtnAutoFixAllConfigs' Style='{StaticResource SuccessButton}'
+                                                Padding='12,6.5' FontSize='11.6' Content='✨ Tối ưu tất cả [User]'/>
+                                    </StackPanel>
                                 </Grid>
 
                                 <ItemsControl x:Name='SmartConfigListControl'>
@@ -1223,9 +1428,15 @@ namespace AdobeSpeedCleaner
                                                         <TextBlock Text='{Binding CurrentValueText}' FontSize='11.4' FontWeight='SemiBold' Foreground='#38BDF8' TextWrapping='Wrap' Margin='0,3,0,2'/>
                                                         <TextBlock Text='{Binding RecommendationText}' FontSize='11.2' Foreground='#94A3B8' TextWrapping='Wrap'/>
                                                     </StackPanel>
-                                                    <Button Grid.Column='1' Content='{Binding AutoFixButtonText}' Tag='CFG_AUTO_FIX'
-                                                            Visibility='{Binding FixButtonVisibility}'
-                                                            Style='{StaticResource PrimaryButton}' Padding='11,6' FontSize='11.4' VerticalAlignment='Center'/>
+                                                    <StackPanel Grid.Column='1' Orientation='Horizontal' VerticalAlignment='Center'>
+                                                        <Button Content='{Binding AutoFixButtonText}' Tag='CFG_AUTO_FIX'
+                                                                Visibility='{Binding FixButtonVisibility}'
+                                                                Style='{StaticResource PrimaryButton}' Padding='11,6' FontSize='11.3' Margin='0,0,6,0'/>
+                                                        <Button Content='↩ Hoàn tác mục này' Tag='CFG_REVERT'
+                                                                Visibility='{Binding RevertButtonVisibility}'
+                                                                ToolTip='{Binding RevertTooltip}'
+                                                                Style='{StaticResource SecondaryButton}' Padding='10,6' FontSize='11.2'/>
+                                                    </StackPanel>
                                                 </Grid>
                                             </Border>
                                         </DataTemplate>
@@ -1271,11 +1482,11 @@ namespace AdobeSpeedCleaner
                                     <TextBlock x:Name='TweakStartupStatus' FontSize='11.5' Foreground='#94A3B8' TextWrapping='Wrap' Margin='0,3,0,5'
                                                Text='Dồn tối đa RAM &amp; xung nhịp CPU trước khi vào ca chỉnh ảnh RAW hàng loạt hoặc xuất video 4K.'/>
                                     <CheckBox x:Name='ChkTurboStopServices' Foreground='#CBD5E1' FontSize='11.5'
-                                              Content='Tạm dừng luôn Windows Services cập nhật/telemetry ngầm của Adobe (Hỏi quyền Admin UAC)'/>
+                                              Content='[Admin] Tạm dừng thêm Windows Services cập nhật/telemetry ngầm của Adobe (sẽ bật hộp thoại UAC)'/>
                                 </StackPanel>
                                 <StackPanel Grid.Column='1' Orientation='Horizontal' VerticalAlignment='Center'>
-                                    <Button x:Name='BtnRunTurboTab' Style='{StaticResource TurboButton}' Margin='0,0,6,0' Content='🚀 Bật Turbo Mode'/>
-                                    <Button x:Name='BtnDisableStartup' Style='{StaticResource SecondaryButton}' Margin='0,0,6,0' Content='🚫 Tắt CC tự mở'/>
+                                    <Button x:Name='BtnRunTurboTab' Style='{StaticResource TurboButton}' Margin='0,0,6,0' Content='🚀 Bật Turbo [User]'/>
+                                    <Button x:Name='BtnDisableStartup' Style='{StaticResource SecondaryButton}' Margin='0,0,6,0' Content='🚫 Tắt CC tự mở [User]'/>
                                     <Button x:Name='BtnEnableStartup' Style='{StaticResource SecondaryButton}' Margin='0,0,6,0' Content='Khôi phục'/>
                                     <Button x:Name='BtnHighPerfPower' Style='{StaticResource SecondaryButton}' Content='🔥 Nguồn High Perf'/>
                                 </StackPanel>
@@ -1333,9 +1544,9 @@ namespace AdobeSpeedCleaner
                                         <ColumnDefinition Width='Auto'/>
                                         <ColumnDefinition Width='*'/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Text='NHẬT KÝ THAO TÁC (v2.6.0)' FontSize='10.8' FontWeight='Bold' Foreground='#94A3B8' VerticalAlignment='Center' Margin='0,0,12,0'/>
+                                    <TextBlock Text='NHẬT KÝ THAO TÁC (v2.7.0 STABLE)' FontSize='10.8' FontWeight='Bold' Foreground='#94A3B8' VerticalAlignment='Center' Margin='0,0,12,0'/>
                                     <Button x:Name='BtnCheckUpdateManual' Grid.Column='1' Style='{StaticResource SecondaryButton}' Padding='9,3.5' FontSize='11'
-                                            Content='🔄 Kiểm tra bản cập nhật GitHub'/>
+                                            Content='🔄 Kiểm tra cập nhật (Xác thực SHA256SUMS)'/>
                                     <CheckBox x:Name='ChkTelemetryEnabled' Grid.Column='2' HorizontalAlignment='Right' VerticalAlignment='Center' Foreground='#94A3B8' FontSize='11'
                                               Content='Gửi thống kê lượt mở ứng dụng ẩn danh (SHA-256) về DIP Studio'/>
                                 </Grid>
@@ -1356,7 +1567,7 @@ namespace AdobeSpeedCleaner
             </Grid.ColumnDefinitions>
 
             <StackPanel Grid.Column='0' VerticalAlignment='Center' Margin='0,0,14,0'>
-                <TextBlock x:Name='StatusText' Text='Đang khởi tạo Adobe Speed Cleaner Pro v2.6.1...' FontSize='12.2' Foreground='#CBD5E1' Margin='0,0,0,5'/>
+                <TextBlock x:Name='StatusText' Text='Đang khởi tạo Adobe Speed Cleaner Pro v2.7.0 Stable...' FontSize='12.2' Foreground='#CBD5E1' Margin='0,0,0,5'/>
                 <ProgressBar x:Name='ProgressBar' Height='5' Background='#1E293B' Foreground='#3B82F6' BorderThickness='0' Minimum='0' Maximum='100' Value='0'/>
             </StackPanel>
 
@@ -1437,10 +1648,15 @@ namespace AdobeSpeedCleaner
             _txtWacomStatus = (TextBlock)Window.FindName("TxtWacomStatus");
             _btnEnableWacomFix = (Button)Window.FindName("BtnEnableWacomFix");
             _btnDisableWacomFix = (Button)Window.FindName("BtnDisableWacomFix");
+            _btnRevertWacomSnap = (Button)Window.FindName("BtnRevertWacomSnap");
             _txtAgsServiceStatus = (TextBlock)Window.FindName("TxtAgsServiceStatus");
+            _btnStopAgsSession = (Button)Window.FindName("BtnStopAgsSession");
             _btnLockAgsServices = (Button)Window.FindName("BtnLockAgsServices");
+            _btnRestoreAgsDefault = (Button)Window.FindName("BtnRestoreAgsDefault");
 
             _txtSmartScoreTitle = (TextBlock)Window.FindName("TxtSmartScoreTitle");
+            _btnOpenSnapshotsFolder = (Button)Window.FindName("BtnOpenSnapshotsFolder");
+            _btnOpenOpsLog = (Button)Window.FindName("BtnOpenOpsLog");
             _btnAutoFixAllConfigs = (Button)Window.FindName("BtnAutoFixAllConfigs");
             _chkTurboStopServices = (CheckBox)Window.FindName("ChkTurboStopServices");
             _btnRunTurboTab = (Button)Window.FindName("BtnRunTurboTab");
@@ -1499,6 +1715,8 @@ namespace AdobeSpeedCleaner
             _btnImportGearZip.Click += delegate { HandleImportGearZip(); };
             _btnSyncPsNow.Click += delegate { HandleSyncBetweenPhotoshops(); };
             _btnAutoFixAllConfigs.Click += delegate { HandleAutoFixAllConfigs(); };
+            _btnOpenSnapshotsFolder.Click += delegate { OpenExplorerPath(SnapshotEngine.GetSnapshotRootDirectory()); };
+            _btnOpenOpsLog.Click += delegate { OpenExplorerPath(OperationLogger.GetLogFilePath()); };
             _btnEnablePlayerDebug.Click += delegate
             {
                 string msg = GearAndPluginService.EnablePlayerDebugModeAllVersions();
@@ -1530,18 +1748,65 @@ namespace AdobeSpeedCleaner
                 RefreshRescueTabUI();
                 MessageBox.Show(Window, msg, "Khôi phục mặc định Windows Ink", MessageBoxButton.OK, MessageBoxImage.Information);
             };
+            _btnRevertWacomSnap.Click += delegate
+            {
+                try
+                {
+                    string msg = SnapshotEngine.RevertLatestSnapshotForFinding("wacom_stylus_config");
+                    AppendLog(msg);
+                    RefreshRescueTabUI();
+                    MessageBox.Show(Window, msg, "Hoàn tác Snapshot Wacom PSUserConfig.txt", MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(Window, ex.Message, "Chưa có Snapshot Wacom", MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+            };
+            _btnStopAgsSession.Click += delegate
+            {
+                try
+                {
+                    string msg = RescueAndTweaksService.StopAdobeServicesSessionOnlyAdmin();
+                    AppendLog(msg);
+                    RefreshRescueTabUI();
+                    MessageBox.Show(Window, msg, "Tạm dừng Services theo phiên [Admin]", MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(Window, "Đã hủy hoặc chưa cấp quyền Admin UAC: " + ex.Message, "Thông báo", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+            };
             _btnLockAgsServices.Click += delegate
             {
+                if (MessageBox.Show(Window,
+                    "⚠ CẢNH BÁO TÁC DỤNG PHỤ:\nKhóa cố định AGSService / AGMService có thể làm Creative Cloud Desktop báo lỗi khi cập nhật phần mềm hoặc đồng bộ Cloud.\n\n• Khuyên dùng nút [⏸ Tạm dừng theo phiên] nếu bạn dùng Creative Cloud thường xuyên.\n• Nếu vẫn muốn khóa cố định (có thể mở lại bất cứ lúc nào bằng nút [↩ Khôi phục]), bấm Yes để tiếp tục.",
+                    "Xác nhận khóa cố định Services [Admin]", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                    return;
+
                 try
                 {
                     string msg = RescueAndTweaksService.DisableAdobeTelemetryServicesAdmin();
                     AppendLog(msg);
                     RefreshRescueTabUI();
-                    MessageBox.Show(Window, msg, "Khóa Services quét ngầm Adobe", MessageBoxButton.OK, MessageBoxImage.Information);
+                    MessageBox.Show(Window, msg, "Khóa Services quét ngầm Adobe [Admin]", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
                 catch (Exception ex)
                 {
                     MessageBox.Show(Window, "Không thể khóa Services (cần bấm Yes ở hộp thoại quyền Admin): " + ex.Message, "Thông báo", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+            };
+            _btnRestoreAgsDefault.Click += delegate
+            {
+                try
+                {
+                    string msg = RescueAndTweaksService.RestoreAdobeServicesDefaultAdmin();
+                    AppendLog(msg);
+                    RefreshRescueTabUI();
+                    MessageBox.Show(Window, msg, "Khôi phục Services mặc định [Admin]", MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(Window, "Không thể khôi phục Services (cần bấm Yes ở hộp thoại quyền Admin): " + ex.Message, "Thông báo", MessageBoxButton.OK, MessageBoxImage.Warning);
                 }
             };
 
@@ -1606,7 +1871,7 @@ namespace AdobeSpeedCleaner
 
         private void OnWindowLoaded(object sender, RoutedEventArgs e)
         {
-            AppendLog("Khởi động Adobe Speed Cleaner Pro v2.6.1 thành công.");
+            AppendLog("Khởi động Adobe Speed Cleaner Pro v2.7.0 Stable thành công.");
             TelemetryService.TrackAppOpenAsync();
             LoadPrefAppsDropdown();
             StartFullScanAsync();
@@ -1800,21 +2065,43 @@ namespace AdobeSpeedCleaner
         {
             Button btn = e.OriginalSource as Button;
             if (btn == null || !(btn.Tag is string)) return;
-            if ((string)btn.Tag != "CFG_AUTO_FIX") return;
+            string action = (string)btn.Tag;
 
             SmartConfigFinding item = btn.DataContext as SmartConfigFinding;
-            if (item == null || !item.CanAutoFix) return;
+            if (item == null) return;
 
-            try
+            if (action == "CFG_AUTO_FIX" && item.CanAutoFix)
             {
-                string msg = SmartConfigAndProfileService.ApplySmartConfigFix(item);
-                AppendLog(msg);
-                RefreshSmartConfigInspectorAsync();
-                MessageBox.Show(Window, msg, "Tối ưu cấu hình thông minh", MessageBoxButton.OK, MessageBoxImage.Information);
+                try
+                {
+                    string msg = SmartConfigAndProfileService.ApplySmartConfigFix(item);
+                    AppendLog(msg);
+                    RefreshSmartConfigInspectorAsync();
+                    MessageBox.Show(Window, msg, "Safe Patch + Snapshot thành công", MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(Window, ex.Message, "Không thể áp dụng cấu hình", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
             }
-            catch (Exception ex)
+            else if (action == "CFG_REVERT" && item.CanRevert)
             {
-                MessageBox.Show(Window, ex.Message, "Không thể áp dụng cấu hình", MessageBoxButton.OK, MessageBoxImage.Warning);
+                string q = string.Format("Bạn có muốn hoàn tác riêng mục:\n\n👉 {0}\n\nvề đúng trạng thái Snapshot gốc (lúc {1}) mà không ảnh hưởng các thiết lập hay Preset khác không?",
+                    item.Title, item.SnapshotTimestamp);
+                if (MessageBox.Show(Window, q, "Xác nhận hoàn tác riêng từng mục", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                    return;
+
+                try
+                {
+                    string msg = SmartConfigAndProfileService.RevertSmartConfigFinding(item);
+                    AppendLog(msg);
+                    RefreshSmartConfigInspectorAsync();
+                    MessageBox.Show(Window, msg, "Đã hoàn tác từ Snapshot", MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(Window, ex.Message, "Không thể hoàn tác Snapshot", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
             }
         }
 
@@ -2668,15 +2955,22 @@ namespace AdobeSpeedCleaner
                         foreach (HealthCheckItem h in healths) _healthItems.Add(h);
                         UpdateJunctionAndVisualBarUI();
 
-                        string doneMsg = string.Format("Hoàn tất trong {0:0.00}s! Đã thu hồi {1} ổ cứng ({2:N0} tệp đã xóa{3}).",
+                        string statusPrefix = result.CategoriesFailed > 0
+                            ? "⚠ Hoàn tất một phần (có mục lỗi)"
+                            : (result.FilesSkippedLocked > 0 ? "✔ Hoàn tất (có tệp đang mở được giữ lại an toàn)" : "✔ [OK] Hoàn tất sạch 100%");
+
+                        string doneMsg = string.Format("{0} trong {1:0.00}s! Thu hồi {2} ({3:N0} tệp đã xóa  •  OK: {4} nhóm  •  Skipped/Đang khóa: {5} tệp  •  Failed: {6} tệp).",
+                            statusPrefix,
                             sw.Elapsed.TotalSeconds,
                             FormatUtils.FormatBytes(result.BytesFreed),
                             result.FilesDeleted,
-                            result.FilesSkippedLocked > 0 ? string.Format(", {0} tệp đang mở giữ lại an toàn", result.FilesSkippedLocked) : "");
+                            result.CategoriesOk,
+                            result.FilesSkippedLocked,
+                            result.FilesFailed);
 
                         SetBusy(false, doneMsg);
                         UpdateSelectedTotalsUI();
-                        MessageBox.Show(Window, doneMsg, "Dọn dẹp hoàn tất", MessageBoxButton.OK, MessageBoxImage.Information);
+                        MessageBox.Show(Window, doneMsg + "\n\n📜 Nhật ký chi tiết: " + OperationLogger.GetLogFilePath(), "Báo cáo dọn dẹp đa luồng", MessageBoxButton.OK, MessageBoxImage.Information);
                     }));
                 }
                 catch (Exception ex)

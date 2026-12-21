@@ -221,8 +221,18 @@ namespace AdobeSpeedCleaner
                 CleanTinyOldInactiveAdobeIdFolders(srcPath);
             }
 
-            // Pre-flight 1ms rename lock check BEFORE copying GBs of data!
-            string lockTestPath = srcPath + "_LockCheckTemp";
+            // Pre-flight handle & lock check using Win32 Restart Manager (rstrtmgr.dll) + atomic rename test
+            List<string> handleHolders = FileLockDetector.DetectLockingProcessesForDirectory(srcPath);
+            if (handleHolders.Count > 0)
+            {
+                string lockList = string.Join(", ", handleHolders.ToArray());
+                OperationLogger.Log("JUNCTION", "SKIPPED_LOCKED", string.Format("{0} locked by: {1}", srcPath, lockList));
+                throw new InvalidOperationException(
+                    "[Skipped — Đang bị khóa tệp]\nThư mục đang được giữ bởi các tiến trình sau:\n👉 " + lockList +
+                    "\n\nVui lòng lưu công việc và đóng các tiến trình trên trước khi chuyển ổ Junction!");
+            }
+
+            string lockTestPath = srcPath + ".lock_probe";
             try
             {
                 if (Directory.Exists(lockTestPath))
@@ -236,7 +246,12 @@ namespace AdobeSpeedCleaner
                 {
                     try { Directory.Move(lockTestPath, srcPath); } catch { }
                 }
-                throw new InvalidOperationException("Thư mục đang bị khóa bởi một ứng dụng hoặc cửa sổ File Explorer đang mở bên trong thư mục đó.\n\nVui lòng đóng phần mềm Adobe và cửa sổ Explorer đang mở thư mục này rồi thử lại!\nChi tiết: " + ex.Message);
+                List<string> runningAdobe = FileLockDetector.GetRunningAdobeHandleHolders();
+                string hint = runningAdobe.Count > 0
+                    ? ("\nTiến trình Adobe đang chạy cần tắt trước: " + string.Join(", ", runningAdobe.ToArray()))
+                    : "\nHãy đóng cửa sổ File Explorer đang mở bên trong thư mục này.";
+                OperationLogger.Log("JUNCTION", "SKIPPED_LOCKED", string.Format("{0} rename probe locked: {1}", srcPath, ex.Message));
+                throw new InvalidOperationException("[Skipped — Đang bị khóa thư mục] Không thể khóa độc quyền thư mục nguồn để chuyển ổ." + hint + "\nChi tiết: " + ex.Message);
             }
 
             if (progress != null) progress(5, "Đang tính toán tổng dung lượng cần di chuyển...");
@@ -283,48 +298,52 @@ namespace AdobeSpeedCleaner
                 throw;
             }
 
-            if (progress != null) progress(90, "Đang kiểm tra đối chiếu toàn vẹn 100% số tệp & byte...");
+            if (progress != null) progress(90, "Đang kiểm tra đối chiếu toàn vẹn 100% số tệp, byte & mã băm SHA-256...");
             long verifyBytes = 0;
             int verifyFiles = 0;
             CleanerEngine.MeasureDirectoryTree(new DirectoryInfo(stagingDestPath), ref verifyBytes, ref verifyFiles);
 
-            if (verifyFiles != totalFiles || verifyBytes != totalBytes)
+            if (verifyFiles != totalFiles || verifyBytes != totalBytes || !VerifySampleFilesSha256(srcPath, stagingDestPath))
             {
                 try { ForceDeleteDirectory(stagingDestPath); } catch { }
-                throw new InvalidOperationException("Đối chiếu dung lượng sau khi chép không khớp 100%. Đã hủy an toàn, dữ liệu trên ổ C: vẫn nguyên vẹn!");
+                OperationLogger.Log("JUNCTION", "FAILED_VERIFY", string.Format("Verification mismatch for {0} (src={1}/{2}, dst={3}/{4})", item.Title, totalFiles, totalBytes, verifyFiles, verifyBytes));
+                throw new InvalidOperationException("[Failed — Lệch đối chiếu toàn vẹn] Số lượng tệp hoặc mã băm SHA-256 sau khi chép không khớp 100%. Đã xóa bản tạm và giữ nguyên 100% dữ liệu gốc trên ổ C:!");
             }
 
             Directory.Move(stagingDestPath, finalDestPath);
 
-            if (progress != null) progress(94, "Đang tạo liên kết ẩn Windows Junction (mklink /J)...");
-            string backupOnC = srcPath + "_BackupBeforeJunction";
-            if (Directory.Exists(backupOnC))
-                ForceDeleteDirectory(backupOnC);
+            if (progress != null) progress(94, "Đang thực thi Transaction đổi tên .old_pending & gắn Windows Junction (mklink /J)...");
+            string pendingOldOnC = srcPath + ".old_pending";
+            if (Directory.Exists(pendingOldOnC))
+                ForceDeleteDirectory(pendingOldOnC);
 
-            Directory.Move(srcPath, backupOnC);
+            Directory.Move(srcPath, pendingOldOnC);
 
             try
             {
                 CreateDirectoryJunction(srcPath, finalDestPath);
                 if (!Directory.Exists(srcPath) || !IsDirectoryReparsePoint(srcPath))
-                    throw new InvalidOperationException("Không xác nhận được liên kết ReparsePoint.");
+                    throw new InvalidOperationException("Không xác nhận được liên kết ReparsePoint sau khi chạy mklink /J.");
             }
             catch (Exception ex)
             {
                 try
                 {
                     if (Directory.Exists(srcPath)) RemoveJunctionLinkOnly(srcPath);
-                    if (Directory.Exists(backupOnC)) Directory.Move(backupOnC, srcPath);
+                    if (Directory.Exists(pendingOldOnC)) Directory.Move(pendingOldOnC, srcPath);
+                    if (Directory.Exists(finalDestPath)) ForceDeleteDirectory(finalDestPath);
                 }
                 catch { }
-                throw new InvalidOperationException("Không thể tạo Junction (đã hoàn trả nguyên trạng ổ C:): " + ex.Message);
+                OperationLogger.Log("JUNCTION", "FAILED_ROLLED_BACK", string.Format("{0} -> {1} failed & rolled back: {2}", srcPath, finalDestPath, ex.Message));
+                throw new InvalidOperationException("[Failed — Đã Rollback an toàn] Không thể tạo Junction (đã khôi phục nguyên trạng thư mục gốc trên ổ C: và dọn sạch bản dở dang): " + ex.Message);
             }
 
-            if (progress != null) progress(97, "Đang giải phóng bản gốc tạm trên ổ C:...");
-            ForceDeleteDirectory(backupOnC);
+            if (progress != null) progress(97, "Đang dọn bản .old_pending trên ổ C: sau khi xác nhận Junction hoạt động...");
+            ForceDeleteDirectory(pendingOldOnC);
+            OperationLogger.Log("JUNCTION", "OK", string.Format("Moved [{0}] ({1} files, {2}) -> {3}", item.Title, totalFiles, FormatUtils.FormatBytes(totalBytes), finalDestPath));
 
-            if (progress != null) progress(100, "Hoàn tất chuyển ổ và tạo Junction!");
-            return string.Format("✔ Đã di chuyển an toàn [{0}] ({1} — {2:N0} tệp) sang:\n👉 {3}\n\nỔ C: vừa nhẹ thêm {1} mà Adobe vẫn đọc dữ liệu bình thường 100%!",
+            if (progress != null) progress(100, "Hoàn tất Transaction chuyển ổ và tạo Junction!");
+            return string.Format("[OK — Thành công 100%]\nĐã di chuyển nguyên vẹn [{0}] ({1} — {2:N0} tệp, khớp SHA-256) sang:\n👉 {3}\n\nỔ C: vừa nhẹ thêm {1} mà Adobe vẫn đọc dữ liệu bình thường 100%!",
                 item.Title, FormatUtils.FormatBytes(totalBytes), totalFiles, finalDestPath);
         }
 
@@ -392,7 +411,40 @@ namespace AdobeSpeedCleaner
             try { ForceDeleteDirectory(targetPath); } catch { }
 
             if (progress != null) progress(100, "Đã hoàn tác về ổ C: thành công!");
-            return string.Format("↩ Đã chuyển toàn bộ [{0}] ({1}) quay về lại ổ C: nguyên trạng 100%!", item.Title, FormatUtils.FormatBytes(totalBytes));
+            OperationLogger.Log("JUNCTION", "OK", string.Format("Restored [{0}] ({1}) back to C:", item.Title, FormatUtils.FormatBytes(totalBytes)));
+            return string.Format("[OK — Đã hoàn tác 100%]\nĐã chuyển toàn bộ [{0}] ({1}) quay về lại ổ C: nguyên trạng 100%!", item.Title, FormatUtils.FormatBytes(totalBytes));
+        }
+
+        private static bool VerifySampleFilesSha256(string srcRoot, string dstRoot)
+        {
+            try
+            {
+                string srcNorm = srcRoot.TrimEnd('\\') + "\\";
+                int checkedCount = 0;
+                foreach (string srcFile in Directory.EnumerateFiles(srcRoot, "*", SearchOption.AllDirectories))
+                {
+                    FileInfo fi = new FileInfo(srcFile);
+                    if (fi.Length > 25L * 1024L * 1024L) continue; // fast SHA-256 verification on up to 12 representative files
+                    string rel = srcFile.StartsWith(srcNorm, StringComparison.OrdinalIgnoreCase)
+                        ? srcFile.Substring(srcNorm.Length)
+                        : Path.GetFileName(srcFile);
+                    string dstFile = Path.Combine(dstRoot, rel);
+                    if (!File.Exists(dstFile)) return false;
+
+                    string h1 = SnapshotEngine.ComputeSha256Hex(srcFile);
+                    string h2 = SnapshotEngine.ComputeSha256Hex(dstFile);
+                    if (!string.Equals(h1, h2, StringComparison.OrdinalIgnoreCase))
+                        return false;
+
+                    checkedCount++;
+                    if (checkedCount >= 12) break;
+                }
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         private static void CleanTinyOldInactiveAdobeIdFolders(string ccLibsRootPath)

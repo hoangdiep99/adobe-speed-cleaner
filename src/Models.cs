@@ -424,10 +424,20 @@ namespace AdobeSpeedCleaner
 
     public class CleanResultSummary
     {
+        public bool IsDryRun { get; set; }
         public long BytesFreed { get; set; }
         public int FilesDeleted { get; set; }
         public int FilesSkippedLocked { get; set; }
+        public int FilesFailed { get; set; }
+        public int CategoriesOk { get; set; }
+        public int CategoriesPartialLocked { get; set; }
+        public int CategoriesFailed { get; set; }
         public List<string> Logs { get; set; }
+
+        public bool HasLockedOrFailed
+        {
+            get { return FilesSkippedLocked > 0 || FilesFailed > 0 || CategoriesFailed > 0; }
+        }
 
         public CleanResultSummary()
         {

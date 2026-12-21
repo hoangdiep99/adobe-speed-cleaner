@@ -6,6 +6,7 @@ using System.Linq;
 using System.Net;
 using System.Reflection;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.ServiceProcess;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -76,13 +77,14 @@ namespace AdobeSpeedCleaner
         public string LatestTag { get; set; }
         public string LatestVersionClean { get; set; }
         public string DownloadUrl { get; set; }
+        public string ChecksumsAssetUrl { get; set; }
         public string ExpectedSha256 { get; set; }
         public string ReleaseHtmlUrl { get; set; }
     }
 
     public static class RescueAndTweaksService
     {
-        public const string CurrentAppVersion = "2.6.1";
+        public const string CurrentAppVersion = "2.7.0";
         private const string GitHubLatestReleaseApi = "https://api.github.com/repos/hoangdiep99/adobe-speed-cleaner/releases/latest";
 
         private static readonly string[] MonitoredAdobeApps = new string[]
@@ -472,32 +474,65 @@ namespace AdobeSpeedCleaner
             if (!Directory.Exists(roamingAdobe))
                 return "Chưa phát hiện thư mục cấu hình Photoshop trên máy.";
 
-            int touched = 0;
+            List<string> targetConfigs = new List<string>();
             foreach (string psDir in Directory.GetDirectories(roamingAdobe, "Adobe Photoshop*"))
             {
                 string appName = Path.GetFileName(psDir);
                 string setDir = Path.Combine(psDir, appName + " Settings");
                 if (!Directory.Exists(setDir)) continue;
+                targetConfigs.Add(Path.Combine(setDir, "PSUserConfig.txt"));
+            }
 
-                string cfg = Path.Combine(setDir, "PSUserConfig.txt");
+            if (targetConfigs.Count == 0)
+                return "Chưa phát hiện thư mục Settings của Photoshop trên máy.";
+
+            // Snapshot every PSUserConfig.txt before writing so custom flags (e.g. Overscroll, LegacyCompositing) are never lost!
+            ConfigSnapshotBuilder snap = new ConfigSnapshotBuilder("wacom_stylus_config", "Photoshop PSUserConfig.txt");
+            foreach (string cfg in targetConfigs)
+                snap.CaptureFile(cfg);
+            string snapDir = snap.CommitManifest(enableFix ? "Enable UseSystemStylus 0" : "Disable UseSystemStylus 0");
+
+            int touched = 0;
+            foreach (string cfg in targetConfigs)
+            {
                 if (enableFix)
                 {
-                    File.WriteAllText(cfg, "# Use WinTab (Tắt vòng tròn trễ Windows Ink cho bảng vẽ Wacom/Huion)\r\nUseSystemStylus 0\r\n", Encoding.UTF8);
+                    string existing = File.Exists(cfg) ? File.ReadAllText(cfg, Encoding.UTF8) : "";
+                    if (Regex.IsMatch(existing, @"^\s*UseSystemStylus\s+\d+", RegexOptions.Multiline | RegexOptions.IgnoreCase))
+                    {
+                        string updated = Regex.Replace(existing, @"^\s*UseSystemStylus\s+\d+.*$", "UseSystemStylus 0", RegexOptions.Multiline | RegexOptions.IgnoreCase);
+                        File.WriteAllText(cfg, updated, Encoding.UTF8);
+                    }
+                    else
+                    {
+                        string prefix = string.IsNullOrWhiteSpace(existing) ? "" : (existing.TrimEnd() + "\r\n");
+                        File.WriteAllText(cfg, prefix + "# Use WinTab (Tắt vòng tròn trễ Windows Ink cho bảng vẽ Wacom/Huion)\r\nUseSystemStylus 0\r\n", Encoding.UTF8);
+                    }
                     touched++;
                 }
                 else
                 {
                     if (File.Exists(cfg))
                     {
-                        File.Delete(cfg);
+                        string[] lines = File.ReadAllLines(cfg, Encoding.UTF8);
+                        List<string> kept = lines
+                            .Where(l => !Regex.IsMatch(l, @"^\s*UseSystemStylus\s+0\b", RegexOptions.IgnoreCase) &&
+                                        l.IndexOf("Tắt vòng tròn trễ Windows Ink", StringComparison.OrdinalIgnoreCase) < 0)
+                            .ToList();
+
+                        if (kept.All(string.IsNullOrWhiteSpace))
+                            File.Delete(cfg);
+                        else
+                            File.WriteAllLines(cfg, kept.ToArray(), Encoding.UTF8);
                         touched++;
                     }
                 }
             }
 
+            OperationLogger.Log("WACOM_CONFIG", "OK", string.Format("enable={0}, touched={1}, snapshot={2}", enableFix, touched, snapDir));
             return enableFix
-                ? string.Format("🖊️ Đã áp dụng cấu hình tắt trễ Windows Ink (PSUserConfig.txt → UseSystemStylus 0) cho {0} phiên bản Photoshop! Khởi động lại PS để nét cọ nhạy tức thì.", touched)
-                : string.Format("Đã gỡ cấu hình PSUserConfig.txt trên {0} phiên bản Photoshop (quay về mặc định Windows Ink).", touched);
+                ? string.Format("🖊️ [User] Đã lưu Snapshot & bật cấu hình mượt bút Wacom/Huion (UseSystemStylus 0) cho {0} bản Photoshop (giữ nguyên các dòng cấu hình riêng khác trong PSUserConfig.txt)!", touched)
+                : string.Format("↩ [User] Đã lưu Snapshot & gỡ riêng cờ UseSystemStylus 0 trên {0} bản Photoshop (quay về mặc định Windows Ink).", touched);
         }
 
         public static string GetAdobeBackgroundServicesStatusText(out bool anyRunning)
@@ -528,8 +563,16 @@ namespace AdobeSpeedCleaner
             if (foundTotal == 0)
                 return "✔ Máy không có Windows Services quét ngầm nào của Adobe.";
             if (!anyRunning)
-                return "✔ Toàn bộ Windows Services quét ngầm của Adobe (AGS, AGM, Update) đều ĐÃ TẮT.";
-            return "Đang chạy ngầm: " + string.Join(", ", runningList.ToArray()) + " (Có thể khóa tắt để giảm quét đĩa & CPU nền).";
+                return "✔ Toàn bộ Windows Services quét ngầm của Adobe (AGS, AGM, Update) hiện ĐANG DỪNG.";
+            return "Đang chạy ngầm: " + string.Join(", ", runningList.ToArray()) + " — Lưu ý: Khóa vĩnh viễn có thể ảnh hưởng cập nhật Creative Cloud / kiểm tra bản quyền; khuyên dùng [⏸ Tạm dừng theo phiên].";
+        }
+
+        public static string StopAdobeServicesSessionOnlyAdmin()
+        {
+            string cmd = "/c net stop AGSService /y & net stop AGMService /y & net stop AdobeARMservice /y";
+            RunElevatedCmd(cmd);
+            OperationLogger.Log("SERVICE_CTRL", "OK", "Session-only stop for AGSService/AGMService/AdobeARMservice");
+            return "⏸ [Admin] Đã TẠM DỪNG các dịch vụ AGSService / AGMService trong phiên làm việc hiện tại!\n\n• Không thay đổi StartupType gốc nên hoàn toàn KHÔNG ảnh hưởng cập nhật Creative Cloud hay kiểm tra bản quyền ở lần mở máy sau.";
         }
 
         public static string DisableAdobeTelemetryServicesAdmin()
@@ -539,7 +582,26 @@ namespace AdobeSpeedCleaner
                          " & sc stop AdobeUpdateService & sc config AdobeUpdateService start= demand" +
                          " & sc stop AdobeARMservice & sc config AdobeARMservice start= demand";
 
-            ProcessStartInfo psi = new ProcessStartInfo("cmd.exe", cmd)
+            RunElevatedCmd(cmd);
+            OperationLogger.Log("SERVICE_CTRL", "OK", "Disabled AGSService/AGMService permanently, set Update services to Manual");
+            return "🔒 [Admin] Đã dừng & khóa cố định AGSService / AGMService (chuyển AdobeUpdateService sang Manual)!\n\n💡 Nếu sau này cần cập nhật app qua Creative Cloud Desktop, bạn chỉ cần bấm nút [↩ Khôi phục Service] ngay bên cạnh.";
+        }
+
+        public static string RestoreAdobeServicesDefaultAdmin()
+        {
+            string cmd = "/c sc config AGSService start= demand" +
+                         " & sc config AGMService start= demand" +
+                         " & sc config AdobeUpdateService start= auto & net start AdobeUpdateService" +
+                         " & sc config AdobeARMservice start= demand";
+
+            RunElevatedCmd(cmd);
+            OperationLogger.Log("SERVICE_CTRL", "OK", "Restored Adobe background services to default Manual/Auto");
+            return "↩ [Admin] Đã khôi phục các dịch vụ nền Adobe & Creative Cloud Update về trạng thái hoạt động mặc định!";
+        }
+
+        private static void RunElevatedCmd(string arguments)
+        {
+            ProcessStartInfo psi = new ProcessStartInfo("cmd.exe", arguments)
             {
                 Verb = "runas",
                 UseShellExecute = true,
@@ -547,9 +609,8 @@ namespace AdobeSpeedCleaner
             };
             using (Process p = Process.Start(psi))
             {
-                if (p != null) p.WaitForExit(8000);
+                if (p != null) p.WaitForExit(10000);
             }
-            return "🛡️ Đã dừng & khóa các dịch vụ quét ngầm AGSService / AGMService và chuyển AdobeUpdateService sang chế độ Thủ công (Manual)!";
         }
 
         // =========================================================================
@@ -603,10 +664,30 @@ namespace AdobeSpeedCleaner
                     info.DownloadUrl = mUrl.Groups[1].Value.Trim();
                 }
 
-                Match mSha = Regex.Match(json, "([a-fA-F0-9]{64})");
-                if (mSha.Success)
+                Match mSums = Regex.Match(json, "\"browser_download_url\"\\s*:\\s*\"([^\"]*SHA256SUMS\\.txt)\"");
+                if (mSums.Success)
                 {
-                    info.ExpectedSha256 = mSha.Groups[1].Value.ToLowerInvariant();
+                    info.ChecksumsAssetUrl = mSums.Groups[1].Value.Trim();
+                }
+
+                // Prefer exact hash from SHA256SUMS.txt asset if published; fallback to release body SHA-256
+                if (!string.IsNullOrEmpty(info.ChecksumsAssetUrl))
+                {
+                    try
+                    {
+                        string sumsText = DownloadSmallTextHttps(info.ChecksumsAssetUrl);
+                        Match mExact = Regex.Match(sumsText, @"([a-fA-F0-9]{64})\s+\*?AdobeSpeedCleaner\.exe\b", RegexOptions.IgnoreCase);
+                        if (mExact.Success)
+                            info.ExpectedSha256 = mExact.Groups[1].Value.ToLowerInvariant();
+                    }
+                    catch { }
+                }
+
+                if (string.IsNullOrEmpty(info.ExpectedSha256))
+                {
+                    Match mSha = Regex.Match(json, "([a-fA-F0-9]{64})");
+                    if (mSha.Success)
+                        info.ExpectedSha256 = mSha.Groups[1].Value.ToLowerInvariant();
                 }
 
                 Version curVer, latVer;
@@ -619,18 +700,83 @@ namespace AdobeSpeedCleaner
             return info;
         }
 
+        private static string DownloadSmallTextHttps(string url)
+        {
+            if (!url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Chỉ chấp nhận đường dẫn cập nhật HTTPS an toàn.");
+
+            ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
+            HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
+            req.UserAgent = "AdobeSpeedCleaner/" + CurrentAppVersion;
+            req.Timeout = 6000;
+            using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+            using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+            {
+                return sr.ReadToEnd();
+            }
+        }
+
+        public static bool VerifyExecutablePeAndOptionalAuthenticode(string filePath, out string signatureInfo)
+        {
+            signatureInfo = "Unsigned Portable PE";
+            if (!File.Exists(filePath)) return false;
+
+            FileInfo fi = new FileInfo(filePath);
+            if (fi.Length < 64 * 1024) return false; // Reject truncated / corrupted binary
+
+            byte[] header = new byte[2];
+            using (FileStream fs = File.OpenRead(filePath))
+            {
+                if (fs.Read(header, 0, 2) != 2 || header[0] != (byte)'M' || header[1] != (byte)'Z')
+                    return false;
+            }
+
+            try
+            {
+                X509Certificate cert = X509Certificate.CreateFromSignedFile(filePath);
+                if (cert != null)
+                {
+                    X509Certificate2 cert2 = new X509Certificate2(cert);
+                    bool chainOk = cert2.Verify();
+                    signatureInfo = string.Format("Authenticode Signed ({0}, Verified={1})", cert2.GetNameInfo(X509NameType.SimpleName, false), chainOk);
+                    if (!chainOk) return false; // If signed with invalid/tampered cert, fail closed!
+                }
+            }
+            catch (CryptographicException)
+            {
+                // Open-source portable build without commercial Authenticode certificate — relies on mandatory SHA-256 verification
+                signatureInfo = "Open-Source Portable Build (SHA-256 Verified)";
+            }
+
+            return true;
+        }
+
         public static void DownloadAndApplySelfUpdate(GitHubUpdateInfo update, Action<int, string> progress)
         {
             if (update == null || string.IsNullOrEmpty(update.DownloadUrl))
                 throw new InvalidOperationException("Không tìm thấy đường dẫn tải bản cập nhật.");
 
+            if (!update.DownloadUrl.StartsWith("https://github.com/", StringComparison.OrdinalIgnoreCase) &&
+                !update.DownloadUrl.StartsWith("https://objects.githubusercontent.com/", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("Từ chối cập nhật từ nguồn ngoài GitHub HTTPS chính thức.");
+            }
+
+            // Fail-closed requirement: ExpectedSha256 MUST exist in release metadata / SHA256SUMS.txt
+            if (string.IsNullOrEmpty(update.ExpectedSha256) || update.ExpectedSha256.Length != 64)
+            {
+                OperationLogger.Log("AUTO_UPDATE", "FAILED_NO_HASH", "Missing SHA-256 in GitHub Release metadata -> aborted");
+                throw new InvalidOperationException("Bản phát hành trên GitHub thiếu mã xác thực SHA-256 (SHA256SUMS.txt). Đã tự động hủy cập nhật để bảo vệ an toàn!");
+            }
+
             string currentExe = Assembly.GetExecutingAssembly().Location;
-            string tempNewExe = currentExe + ".new_download";
-            string oldBackupExe = currentExe + ".old";
+            string stageDir = Path.Combine(Path.GetTempPath(), "AdobeSpeedCleaner_UpdateStage");
+            Directory.CreateDirectory(stageDir);
+            string tempNewExe = Path.Combine(stageDir, "AdobeSpeedCleaner_" + update.LatestVersionClean + ".exe.tmp");
 
             if (File.Exists(tempNewExe)) File.Delete(tempNewExe);
 
-            if (progress != null) progress(15, "Đang tải bản mới " + update.LatestTag + " từ GitHub Releases...");
+            if (progress != null) progress(15, "Đang tải bản mới " + update.LatestTag + " về thư mục tạm an toàn...");
             ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
             HttpWebRequest req = (HttpWebRequest)WebRequest.Create(update.DownloadUrl);
             req.UserAgent = "AdobeSpeedCleaner/" + CurrentAppVersion;
@@ -657,24 +803,71 @@ namespace AdobeSpeedCleaner
                 }
             }
 
-            // Verify SHA-256 if published in release notes
-            if (!string.IsNullOrEmpty(update.ExpectedSha256))
+            // 1. Mandatory SHA-256 verification (Fail-closed)
+            if (progress != null) progress(85, "Đang đối chiếu mã băm SHA-256 từ SHA256SUMS.txt...");
+            string actualSha = ComputeFileSha256(tempNewExe);
+            if (!string.Equals(actualSha, update.ExpectedSha256, StringComparison.OrdinalIgnoreCase))
             {
-                if (progress != null) progress(85, "Đang xác thực chữ ký băm SHA-256...");
-                string actualSha = ComputeFileSha256(tempNewExe);
-                if (!string.Equals(actualSha, update.ExpectedSha256, StringComparison.OrdinalIgnoreCase))
-                {
-                    File.Delete(tempNewExe);
-                    throw new InvalidOperationException("Mã kiểm tra SHA-256 không khớp! Đã hủy cập nhật để bảo vệ an toàn.");
-                }
+                File.Delete(tempNewExe);
+                OperationLogger.Log("AUTO_UPDATE", "HASH_MISMATCH", string.Format("Expected={0}, Actual={1}", update.ExpectedSha256, actualSha));
+                throw new InvalidOperationException("Mã kiểm tra SHA-256 KHÔNG KHỚP! Đã xóa tệp tải về và giữ nguyên phiên bản hiện tại an toàn.");
             }
 
-            if (progress != null) progress(95, "Đang kích hoạt phiên bản mới...");
-            if (File.Exists(oldBackupExe)) File.Delete(oldBackupExe);
-            File.Move(currentExe, oldBackupExe);
-            File.Move(tempNewExe, currentExe);
+            // 2. PE Header & Authenticode signature integrity check
+            if (progress != null) progress(91, "Đang kiểm tra cấu trúc PE & chữ ký số...");
+            string sigInfo;
+            if (!VerifyExecutablePeAndOptionalAuthenticode(tempNewExe, out sigInfo))
+            {
+                File.Delete(tempNewExe);
+                OperationLogger.Log("AUTO_UPDATE", "INVALID_SIGNATURE_OR_PE", sigInfo);
+                throw new InvalidOperationException("Tệp thực thi không hợp lệ hoặc chữ ký số bị lỗi. Đã hủy cập nhật an toàn!");
+            }
 
-            Process.Start(new ProcessStartInfo(currentExe) { UseShellExecute = true });
+            // 3. Atomic Post-Exit Swap Script (waits for current PID to exit cleanly, swaps atomically with rollback on error, relaunches)
+            if (progress != null) progress(96, "Xác thực SHA-256 hoàn tất! Đang tráo đổi Atomic sau khi thoát ứng dụng...");
+            int currentPid = Process.GetCurrentProcess().Id;
+            string swapScriptPath = Path.Combine(stageDir, "atomic_swap_update.cmd");
+            string oldBackupExe = currentExe + ".old";
+
+            string cmdContent = string.Join("\r\n", new string[]
+            {
+                "@echo off",
+                "setlocal",
+                "set \"CUR=" + currentExe + "\"",
+                "set \"OLD=" + oldBackupExe + "\"",
+                "set \"NEW=" + tempNewExe + "\"",
+                "for /L %%i in (1,1,25) do (",
+                "    tasklist /FI \"PID eq " + currentPid + "\" 2>NUL | find /I \"" + currentPid + "\" >NUL",
+                "    if errorlevel 1 goto :DO_SWAP",
+                "    ping 127.0.0.1 -n 2 >NUL",
+                ")",
+                ":DO_SWAP",
+                "if exist \"%OLD%\" del /F /Q \"%OLD%\" >NUL 2>&1",
+                "move /Y \"%CUR%\" \"%OLD%\" >NUL 2>&1",
+                "if errorlevel 1 goto :ABORT",
+                "move /Y \"%NEW%\" \"%CUR%\" >NUL 2>&1",
+                "if errorlevel 1 (",
+                "    move /Y \"%OLD%\" \"%CUR%\" >NUL 2>&1",
+                "    goto :ABORT",
+                ")",
+                "del /F /Q \"%OLD%\" >NUL 2>&1",
+                "start \"\" \"%CUR%\"",
+                "goto :END",
+                ":ABORT",
+                "if exist \"%NEW%\" del /F /Q \"%NEW%\" >NUL 2>&1",
+                ":END",
+                "del /F /Q \"%~f0\" >NUL 2>&1"
+            });
+
+            File.WriteAllText(swapScriptPath, cmdContent, Encoding.Default);
+            OperationLogger.Log("AUTO_UPDATE", "OK_SWAP_SCHEDULED", string.Format("Updating to {0} (SHA256={1}, {2})", update.LatestTag, actualSha, sigInfo));
+
+            Process.Start(new ProcessStartInfo("cmd.exe", "/c \"" + swapScriptPath + "\"")
+            {
+                CreateNoWindow = true,
+                UseShellExecute = false,
+                WindowStyle = ProcessWindowStyle.Hidden
+            });
         }
 
         private static string ComputeFileSha256(string filePath)

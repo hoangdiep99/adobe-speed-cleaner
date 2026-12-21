@@ -42,7 +42,7 @@ $manifestPath = Join-Path $here 'app.manifest'
 $manifestXml = @'
 <?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="2.6.1.0" name="AdobeSpeedCleaner.Pro"/>
+  <assemblyIdentity version="2.7.0.0" name="AdobeSpeedCleaner.Pro"/>
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v2">
     <security>
       <requestedPrivileges xmlns="urn:schemas-microsoft-com:asm.v3">
@@ -85,6 +85,7 @@ $commonRefs = @(
 
 $sources = @(
     (Join-Path $srcDir 'Models.cs'),
+    (Join-Path $srcDir 'SnapshotAndLockEngine.cs'),
     (Join-Path $srcDir 'TelemetryService.cs'),
     (Join-Path $srcDir 'HardwareAndHealthService.cs'),
     (Join-Path $srcDir 'JunctionAndLightroomService.cs'),
@@ -125,6 +126,15 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 Remove-Item -LiteralPath $manifestPath -Force -ErrorAction SilentlyContinue
-Write-Output "Built v2.0 Pro successfully:"
-Write-Output "  GUI EXE: $outGuiExe"
-Write-Output "  CLI EXE: $outCliExe"
+
+# 4. Auto-generate deterministic SHA256SUMS.txt for both GUI & CLI binaries (zero hash drift across Release & Auto-Update)
+$guiSha = (Get-FileHash -LiteralPath $outGuiExe -Algorithm SHA256).Hash.ToLowerInvariant()
+$cliSha = (Get-FileHash -LiteralPath $outCliExe -Algorithm SHA256).Hash.ToLowerInvariant()
+$sumsPath = Join-Path $distDir 'SHA256SUMS.txt'
+$sumsContent = "$guiSha  AdobeSpeedCleaner.exe`r`n$cliSha  AdobeSpeedCleaner_CLI.exe`r`n"
+[System.IO.File]::WriteAllText($sumsPath, $sumsContent, (New-Object System.Text.UTF8Encoding($false)))
+
+Write-Output "Built v2.7.0 Stable Pro successfully:"
+Write-Output "  GUI EXE: $outGuiExe ($guiSha)"
+Write-Output "  CLI EXE: $outCliExe ($cliSha)"
+Write-Output "  SHA256 : $sumsPath"

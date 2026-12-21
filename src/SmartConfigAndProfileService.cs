@@ -29,11 +29,15 @@ namespace AdobeSpeedCleaner
         public bool CanAutoFix { get; set; }
         public string AutoFixButtonText { get; set; }
         public string FixContextData { get; set; }
+        public bool CanRevert { get; set; }
+        public string SnapshotTimestamp { get; set; }
+        public bool IsSchemaReadOnly { get; set; }
 
         public string BadgeText
         {
             get
             {
+                if (IsSchemaReadOnly) return "🔒 READ-ONLY • KHÁC SCHEMA";
                 if (Severity == ConfigSeverity.Critical) return "🚨 LỆCH CHUẨN • GÂY LAG";
                 if (Severity == ConfigSeverity.Advisory) return "💡 CÓ THỂ TỐI ƯU HƠN";
                 return "✔ CHUẨN PHẦN CỨNG";
@@ -44,6 +48,7 @@ namespace AdobeSpeedCleaner
         {
             get
             {
+                if (IsSchemaReadOnly) return "#334155";
                 if (Severity == ConfigSeverity.Critical) return "#7F1D1D";
                 if (Severity == ConfigSeverity.Advisory) return "#3F2E18";
                 return "#064E3B";
@@ -54,15 +59,26 @@ namespace AdobeSpeedCleaner
         {
             get
             {
+                if (IsSchemaReadOnly) return "#CBD5E1";
                 if (Severity == ConfigSeverity.Critical) return "#FCA5A5";
                 if (Severity == ConfigSeverity.Advisory) return "#FBBF24";
                 return "#34D399";
             }
         }
 
+        public string RevertTooltip
+        {
+            get { return CanRevert ? ("Khôi phục riêng mục này về Snapshot gốc lúc " + SnapshotTimestamp) : ""; }
+        }
+
         public Visibility FixButtonVisibility
         {
             get { return CanAutoFix ? Visibility.Visible : Visibility.Collapsed; }
+        }
+
+        public Visibility RevertButtonVisibility
+        {
+            get { return CanRevert ? Visibility.Visible : Visibility.Collapsed; }
         }
 
         public event PropertyChangedEventHandler PropertyChanged;
@@ -102,6 +118,17 @@ namespace AdobeSpeedCleaner
 
             // 5. Adobe Background UsageCC / Dunamis Telemetry Streaming (optin = 1 check)
             InspectAdobeUsageTelemetryConfig(list);
+
+            // Attach Snapshot Revert availability per finding
+            foreach (SmartConfigFinding item in list)
+            {
+                string snapTime;
+                if (SnapshotEngine.HasActiveSnapshot(item.Id, out snapTime))
+                {
+                    item.CanRevert = true;
+                    item.SnapshotTimestamp = snapTime;
+                }
+            }
 
             // Compute Smart Config Score (0 - 100)
             int score = 100;
@@ -278,13 +305,29 @@ namespace AdobeSpeedCleaner
                         });
                     }
 
-                    // B. Parse GPU Acceleration (openglEnabledbool, CLComputebool, SnifferCrasheslong)
+                    // B. Parse GPU Acceleration with Safe Schema Verification (openglEnabledbool, CLComputebool, SnifferCrasheslong)
+                    string schemaErr;
+                    bool schemaValid = SafeBinaryPatcher.ValidatePhotoshopMachinePrefsSchema(bytes, out schemaErr);
                     bool? gpuEnabled = ReadDescriptorBool(bytes, raw, "openglEnabledbool");
                     bool? openClEnabled = ReadDescriptorBool(bytes, raw, "CLComputebool");
                     int? snifferCrashes = ReadDescriptorInt32BE(bytes, raw, "SnifferCrasheslong");
                     int? cacheLevels = ReadDescriptorInt32BE(bytes, raw, "NC64long");
 
-                    if (gpuEnabled.HasValue)
+                    if (!schemaValid)
+                    {
+                        sink.Add(new SmartConfigFinding
+                        {
+                            Id = "ps_gpu_" + appName,
+                            AppCategory = appName,
+                            Title = string.Format("🎮 Tăng tốc GPU & OpenCL trong {0}", appName),
+                            CurrentValueText = "Chế độ An toàn (Read-Only / Skip): Không khớp Schema nhị phân chuẩn",
+                            RecommendationText = "Bỏ qua ghi tự động để bảo vệ an toàn cấu hình: " + schemaErr,
+                            Severity = ConfigSeverity.Optimal,
+                            IsSchemaReadOnly = true,
+                            CanAutoFix = false
+                        });
+                    }
+                    else if (gpuEnabled.HasValue)
                     {
                         bool gpuOff = !gpuEnabled.Value;
                         bool clOff = openClEnabled.HasValue && !openClEnabled.Value;
@@ -306,11 +349,11 @@ namespace AdobeSpeedCleaner
                             RecommendationText = gpuOff
                                 ? "Photoshop đang TẮT tăng tốc Card đồ họa rời (Use Graphics Processor = Off) khiến Zoom/Pan, Liquify và Remove Tool chạy thuần bằng CPU cực giật!"
                                 : (clOff || crashes > 0
-                                    ? "Nên bật OpenCL Compute và xóa cờ lỗi SnifferCrashes để Photoshop khai thác tối đa sức mạnh card rời."
+                                    ? "Nên bật OpenCL Compute và xóa cờ lỗi SnifferCrashes để Photoshop khai thác tối đa sức mạnh card rời (Safe Patch + Snapshot)."
                                     : "Đã bật đầy đủ GPU Graphics Processor & OpenCL Compute tối ưu."),
                             Severity = gpuSev,
                             CanAutoFix = gpuOff || clOff || crashes > 0,
-                            AutoFixButtonText = "⚡ Bật GPU & OpenCL",
+                            AutoFixButtonText = "⚡ Safe Patch GPU [User]",
                             FixContextData = mpFile
                         });
                     }
@@ -592,8 +635,27 @@ namespace AdobeSpeedCleaner
         }
 
         // =========================================================================
-        // AUTO-FIX EXECUTOR FOR SMART CONFIG INSPECTOR
+        // AUTO-FIX & PER-ITEM SNAPSHOT REVERT EXECUTOR FOR SMART CONFIG INSPECTOR
         // =========================================================================
+
+        public static string RevertSmartConfigFinding(SmartConfigFinding finding)
+        {
+            if (finding == null) throw new ArgumentNullException("finding");
+
+            SystemStatusSummary sys = CleanerEngine.GetSystemStatus();
+            if ((finding.Id == "ps_ram_alloc" || finding.Id.StartsWith("ps_gpu_", StringComparison.OrdinalIgnoreCase)) &&
+                sys.RunningCreativeApps.Any(a => a.IndexOf("Photoshop", StringComparison.OrdinalIgnoreCase) >= 0))
+            {
+                throw new InvalidOperationException("Vui lòng đóng Photoshop trước khi hoàn tác cấu hình này!");
+            }
+
+            if (finding.Id == "lr_perf_tweak" && JunctionAndLightroomService.IsLightroomRunning())
+            {
+                throw new InvalidOperationException("Vui lòng đóng Lightroom Classic trước khi hoàn tác tệp .agprefs!");
+            }
+
+            return SnapshotEngine.RevertLatestSnapshotForFinding(finding.Id);
+        }
 
         public static string ApplySmartConfigFix(SmartConfigFinding finding)
         {
@@ -611,16 +673,19 @@ namespace AdobeSpeedCleaner
                 int.TryParse(finding.FixContextData ?? "75", out targetPct);
                 int updated = 0;
 
+                ConfigSnapshotBuilder snap = new ConfigSnapshotBuilder(finding.Id, "Photoshop MemoryUsage64");
                 using (RegistryKey psRoot = Registry.CurrentUser.OpenSubKey(@"Software\Adobe\Photoshop", true))
                 {
                     if (psRoot != null)
                     {
                         foreach (string subName in psRoot.GetSubKeyNames())
                         {
+                            string fullSub = @"Software\Adobe\Photoshop\" + subName;
                             using (RegistryKey sub = psRoot.OpenSubKey(subName, true))
                             {
                                 if (sub != null && sub.GetValue("MemoryUsage64") != null)
                                 {
+                                    snap.CaptureHkcuValue(fullSub, "MemoryUsage64");
                                     sub.SetValue("MemoryUsage64", targetPct, RegistryValueKind.DWord);
                                     updated++;
                                 }
@@ -628,7 +693,9 @@ namespace AdobeSpeedCleaner
                         }
                     }
                 }
-                return string.Format("🧠 Đã tối ưu mức phân bổ RAM chuẩn vàng ({0}%) cho toàn bộ {1} phiên bản Photoshop!", targetPct, updated);
+                string snapPath = snap.CommitManifest(finding.Id);
+                OperationLogger.Log("CONFIG_PATCH", "OK", string.Format("MemoryUsage64 -> {0}% ({1} versions) | Snapshot={2}", targetPct, updated, snapPath));
+                return string.Format("🧠 Đã lưu Snapshot gốc & tối ưu mức phân bổ RAM chuẩn vàng ({0}%) cho {1} phiên bản Photoshop!", targetPct, updated);
             }
 
             if (finding.Id.StartsWith("ps_gpu_", StringComparison.OrdinalIgnoreCase))
@@ -640,16 +707,26 @@ namespace AdobeSpeedCleaner
                 if (string.IsNullOrEmpty(mpFile) || !File.Exists(mpFile))
                     throw new FileNotFoundException("Không tìm thấy tệp MachinePrefs.psp.");
 
-                File.Copy(mpFile, mpFile + ".asc_bak", true);
                 byte[] bytes = File.ReadAllBytes(mpFile);
-                string raw = Encoding.GetEncoding(28591).GetString(bytes);
+                string patchMsg;
+                SafePatchStatus st = SafeBinaryPatcher.TryPatchMachinePrefsBuffer(bytes, out patchMsg);
+                if (st == SafePatchStatus.SkippedSchemaMismatch)
+                {
+                    OperationLogger.Log("CONFIG_PATCH", "SKIPPED_SCHEMA", patchMsg);
+                    throw new InvalidOperationException(patchMsg);
+                }
+                if (st == SafePatchStatus.AlreadyOptimal)
+                {
+                    return patchMsg;
+                }
 
-                PatchDescriptorBool(bytes, raw, "openglEnabledbool", true);
-                PatchDescriptorBool(bytes, raw, "CLComputebool", true);
-                PatchDescriptorInt32BE(bytes, raw, "SnifferCrasheslong", 0);
+                ConfigSnapshotBuilder snap = new ConfigSnapshotBuilder(finding.Id, finding.AppCategory);
+                snap.CaptureFile(mpFile);
+                string snapPath = snap.CommitManifest(finding.Id);
 
                 File.WriteAllBytes(mpFile, bytes);
-                return "🎮 Đã bật lại Graphics Processor + OpenCL Compute và xóa cờ lỗi SnifferCrashes (đã lưu bản sao lưu .asc_bak)!";
+                OperationLogger.Log("CONFIG_PATCH", "OK", "Patched MachinePrefs.psp | Snapshot=" + snapPath);
+                return "🎮 " + patchMsg + "\n📦 Đã lưu Snapshot an toàn (có thể bấm [↩ Hoàn tác] bất cứ lúc nào).";
             }
 
             if (finding.Id == "media_cache_location")
@@ -657,6 +734,7 @@ namespace AdobeSpeedCleaner
                 string newCacheDir = finding.FixContextData;
                 Directory.CreateDirectory(newCacheDir);
 
+                ConfigSnapshotBuilder snap = new ConfigSnapshotBuilder(finding.Id, "Adobe Common Media Cache");
                 int updated = 0;
                 using (RegistryKey adobeKey = Registry.CurrentUser.OpenSubKey(@"Software\Adobe", true))
                 {
@@ -665,10 +743,13 @@ namespace AdobeSpeedCleaner
                         foreach (string subName in adobeKey.GetSubKeyNames())
                         {
                             if (!subName.StartsWith("Common ", StringComparison.OrdinalIgnoreCase)) continue;
+                            string fullSub = @"Software\Adobe\" + subName + @"\Media Cache";
                             using (RegistryKey mcKey = adobeKey.OpenSubKey(subName + @"\Media Cache", true))
                             {
                                 if (mcKey != null)
                                 {
+                                    snap.CaptureHkcuValue(fullSub, "FolderPath");
+                                    snap.CaptureHkcuValue(fullSub, "DatabasePath");
                                     mcKey.SetValue("FolderPath", newCacheDir, RegistryValueKind.String);
                                     mcKey.SetValue("DatabasePath", newCacheDir, RegistryValueKind.String);
                                     updated++;
@@ -677,7 +758,9 @@ namespace AdobeSpeedCleaner
                         }
                     }
                 }
-                return string.Format("🎬 Đã chuyển đường dẫn Media Cache của {0} bộ Adobe Common sang ổ SSD tốc độ cao: {1}!", updated, newCacheDir);
+                string snapPath = snap.CommitManifest(finding.Id);
+                OperationLogger.Log("CONFIG_PATCH", "OK", "MediaCache -> " + newCacheDir + " | Snapshot=" + snapPath);
+                return string.Format("🎬 Đã lưu Snapshot & chuyển đường dẫn Media Cache của {0} bộ Adobe Common sang ổ SSD: {1}!", updated, newCacheDir);
             }
 
             if (finding.Id == "lr_perf_tweak")
@@ -689,8 +772,16 @@ namespace AdobeSpeedCleaner
                 if (string.IsNullOrEmpty(prefFile) || !File.Exists(prefFile))
                     throw new FileNotFoundException("Không tìm thấy tệp cấu hình Lightroom .agprefs.");
 
-                File.Copy(prefFile, prefFile + ".asc_bak", true);
                 string content = File.ReadAllText(prefFile, Encoding.UTF8);
+                if (content.IndexOf("prefs = {", StringComparison.Ordinal) < 0 && content.LastIndexOf('}') <= 0)
+                {
+                    OperationLogger.Log("CONFIG_PATCH", "SKIPPED_SCHEMA", "Lightroom .agprefs table braces missing -> Read-Only");
+                    throw new InvalidOperationException("[Read-Only / Skip] Cấu trúc tệp .agprefs không đúng chuẩn bảng Lua của Lightroom. Đã bỏ qua để bảo vệ tệp gốc.");
+                }
+
+                ConfigSnapshotBuilder snap = new ConfigSnapshotBuilder(finding.Id, "Lightroom Classic .agprefs");
+                snap.CaptureFile(prefFile);
+                string snapPath = snap.CommitManifest(finding.Id);
 
                 content = UpsertAgPrefKey(content, "GPUManagerPref", "\"auto\"");
                 content = UpsertAgPrefKey(content, "useAutoBahn", "true");
@@ -700,11 +791,13 @@ namespace AdobeSpeedCleaner
                 content = UpsertAgPrefKey(content, "useSmartPreviewsForDevelop", "true");
 
                 File.WriteAllText(prefFile, content, Encoding.UTF8);
-                return "🚀 Đã tối ưu tệp cấu hình Lightroom Classic (.agprefs): Bật Full GPU Compute/Export, dựng Preview song song & chỉnh màu siêu mượt qua Smart Previews!";
+                OperationLogger.Log("CONFIG_PATCH", "OK", "Patched Lightroom .agprefs | Snapshot=" + snapPath);
+                return "🚀 Đã lưu Snapshot & tối ưu tệp Lightroom (.agprefs): Bật Full GPU Compute/Export, dựng Preview song song & chỉnh màu siêu mượt qua Smart Previews!";
             }
 
             if (finding.Id == "adobe_usage_telemetry")
             {
+                ConfigSnapshotBuilder snap = new ConfigSnapshotBuilder(finding.Id, "Adobe UsageCC Telemetry");
                 int fixedCnt = 0;
                 using (RegistryKey usageKey = Registry.CurrentUser.OpenSubKey(@"Software\Adobe\CommonFiles\UsageCC", true))
                 {
@@ -712,10 +805,12 @@ namespace AdobeSpeedCleaner
                     {
                         foreach (string sub in usageKey.GetSubKeyNames())
                         {
+                            string fullSub = @"Software\Adobe\CommonFiles\UsageCC\" + sub;
                             using (RegistryKey acc = usageKey.OpenSubKey(sub, true))
                             {
                                 if (acc != null)
                                 {
+                                    snap.CaptureHkcuValue(fullSub, "optin");
                                     acc.SetValue("optin", 0, RegistryValueKind.DWord);
                                     fixedCnt++;
                                 }
@@ -723,7 +818,9 @@ namespace AdobeSpeedCleaner
                         }
                     }
                 }
-                return string.Format("📡 Đã tắt theo dõi thao tác ngầm (optin = 0) cho toàn bộ {0} hồ sơ Adobe UsageCC!", fixedCnt);
+                string snapPath = snap.CommitManifest(finding.Id);
+                OperationLogger.Log("CONFIG_PATCH", "OK", "UsageCC optin=0 | Snapshot=" + snapPath);
+                return string.Format("📡 Đã lưu Snapshot & tắt theo dõi thao tác ngầm (optin = 0) cho toàn bộ {0} hồ sơ Adobe UsageCC!", fixedCnt);
             }
 
             return "Đã thực hiện tối ưu.";
