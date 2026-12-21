@@ -82,7 +82,7 @@ namespace AdobeSpeedCleaner
 
     public static class RescueAndTweaksService
     {
-        public const string CurrentAppVersion = "2.5.0";
+        public const string CurrentAppVersion = "2.6.0";
         private const string GitHubLatestReleaseApi = "https://api.github.com/repos/hoangdiep99/adobe-speed-cleaner/releases/latest";
 
         private static readonly string[] MonitoredAdobeApps = new string[]

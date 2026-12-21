@@ -11,7 +11,7 @@ namespace AdobeSpeedCleaner
     public static class TelemetryService
     {
         public const string AppName = "AdobeSpeedCleaner";
-        public const string AppVersion = "2.5.0";
+        public const string AppVersion = "2.6.0";
         public const string DefaultEndpoint = "https://diprecover-analytics.diephoang1295-801.workers.dev/api/track";
         private const string Salt = "AdobeSpeedCleaner::AnonDevice::v1";
 
