@@ -292,7 +292,104 @@ namespace AdobeSpeedCleaner
             ccLibsCat.Targets.Add(libsTarget);
             list.Add(ccLibsCat);
 
+            // 10. Optional: Orphaned Project Render & Preview Files (> 30 days) across all Fixed Drives (D:, E:, F:...)
+            CacheCategoryItem projRenderCat = new CacheCategoryItem
+            {
+                Id = "project_render_old",
+                Title = "[Tùy chọn] File Render tạm của Dự án cũ trên các ổ đĩa (Quá 30 ngày)",
+                Description = "Quét nhanh các thư mục Adobe Premiere Pro Preview Files & After Effects Disk Cache nằm rải rác trên ổ lưu Job (C:, D:, E:...) cũ hơn 30 ngày. Mặc định bỏ tích để bạn tự kiểm tra.",
+                BadgeText = "TÙY CHỌN (> 30 NGÀY)",
+                BadgeBackground = "#3F2E18",
+                BadgeForeground = "#FBBF24",
+                IsSafeDefault = false,
+                IsSelected = false,
+                PrimaryOpenPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Adobe")
+            };
+            DiscoverOrphanedProjectRenderTargets(projRenderCat.Targets);
+            if (projRenderCat.Targets.Count > 0)
+                projRenderCat.PrimaryOpenPath = projRenderCat.Targets[0].Path;
+            list.Add(projRenderCat);
+
             return list;
+        }
+
+        private static readonly string[] KnownRenderCacheFolderNames = new string[]
+        {
+            "Adobe Premiere Pro Preview Files",
+            "Adobe Premiere Pro Video Previews",
+            "Adobe Premiere Pro Audio Previews",
+            "After Effects Disk Cache"
+        };
+
+        private static readonly HashSet<string> SkippedRootDirNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "$RECYCLE.BIN", "System Volume Information", "Windows", "Program Files",
+            "Program Files (x86)", "ProgramData", "Users", "Recovery", "PerfLogs",
+            "Config.Msi", "MSOCache", "WindowsApps", "WpSystem"
+        };
+
+        // shortcut: scans up to depth 3 on fixed drives so 6+ HDDs finish in <80ms; upgrade to user-configurable custom depth if studios nest projects 6+ levels deep.
+        private static void DiscoverOrphanedProjectRenderTargets(List<CleanTarget> sink)
+        {
+            HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            string docsAdobe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Adobe");
+            ScanShallowForRenderDirs(docsAdobe, 3, seen, sink);
+
+            string videosDir = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
+            ScanShallowForRenderDirs(videosDir, 3, seen, sink);
+
+            foreach (DriveInfo drive in DriveInfo.GetDrives())
+            {
+                if (!drive.IsReady || drive.DriveType != DriveType.Fixed) continue;
+                try
+                {
+                    foreach (DirectoryInfo topDir in drive.RootDirectory.EnumerateDirectories())
+                    {
+                        if (SkippedRootDirNames.Contains(topDir.Name) || topDir.Name.StartsWith(".", StringComparison.Ordinal))
+                            continue;
+                        if ((topDir.Attributes & (FileAttributes.System | FileAttributes.ReparsePoint)) != 0)
+                            continue;
+                        ScanShallowForRenderDirs(topDir.FullName, 2, seen, sink);
+                    }
+                }
+                catch { }
+            }
+        }
+
+        private static void ScanShallowForRenderDirs(string dirPath, int depthRemaining, HashSet<string> seen, List<CleanTarget> sink)
+        {
+            if (depthRemaining < 0 || string.IsNullOrEmpty(dirPath) || !Directory.Exists(dirPath)) return;
+            try
+            {
+                string folderName = Path.GetFileName(dirPath.TrimEnd('\\'));
+                for (int i = 0; i < KnownRenderCacheFolderNames.Length; i++)
+                {
+                    if (folderName.StartsWith(KnownRenderCacheFolderNames[i], StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (seen.Add(dirPath))
+                        {
+                            sink.Add(new CleanTarget
+                            {
+                                Path = dirPath,
+                                Mode = TargetCleanMode.DirectoryContents,
+                                MinAgeDays = 30
+                            });
+                        }
+                        return;
+                    }
+                }
+
+                if (depthRemaining == 0) return;
+                foreach (string sub in Directory.EnumerateDirectories(dirPath))
+                {
+                    string subName = Path.GetFileName(sub);
+                    if (subName.StartsWith(".", StringComparison.Ordinal) || subName.StartsWith("$", StringComparison.Ordinal))
+                        continue;
+                    ScanShallowForRenderDirs(sub, depthRemaining - 1, seen, sink);
+                }
+            }
+            catch { }
         }
 
         private static void AddMatchingSubdirCaches(string parentDir, string prefix, string cacheSubName, List<CleanTarget> targets)

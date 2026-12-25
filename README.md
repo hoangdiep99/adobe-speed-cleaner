@@ -1,4 +1,4 @@
-# ⚡ Adobe Speed Cleaner Pro v2.7.0 Stable — Safe Config Patcher + Snapshot, Transaction Junction & Cứu Hộ Adobe
+# ⚡ Adobe Speed Cleaner Pro v2.8.0 — Bảo Trì 1 Chạm, SQLite LRCAT Vacuum, Safe Patch + Snapshot & Cứu Hộ Adobe
 
 > 🌐 **Trang web giới thiệu & tải nhanh (Dễ chia sẻ):** **[https://hoangdiep99.github.io/adobe-speed-cleaner/](https://hoangdiep99.github.io/adobe-speed-cleaner/)**
 
@@ -6,7 +6,7 @@
 [![Tổng lượt tải](https://img.shields.io/github/downloads/hoangdiep99/adobe-speed-cleaner/total?label=T%E1%BB%95ng%20l%C6%B0%E1%BB%A3t%20t%E1%BA%A3i&color=16a34a&style=for-the-badge&logo=windows)](https://github.com/hoangdiep99/adobe-speed-cleaner/releases)
 [![Native C# .NET](https://img.shields.io/badge/Build-100%25%20Native%20C%23%20WPF%20(csc.exe)-059669?style=for-the-badge)](https://github.com/hoangdiep99/adobe-speed-cleaner)
 
-**Adobe Speed Cleaner Pro v2.7.0 Stable** là trung tâm tiện ích mã nguồn mở Tiếng Việt siêu nhẹ (`390 KB`, biên dịch thuần **Native C# WPF `.NET Framework`**, khởi động `< 0.2s`, không cần cài thêm thư viện) dành cho anh em nhiếp ảnh, thiết kế và dựng phim dùng bộ Adobe trên Windows 10/11 — nay được gia cố **kiến trúc an toàn cấp Production (Snapshot `manifest.json`, Safe Binary Patcher, Transaction Junction `rstrtmgr.dll` & Auto-Update xác thực `SHA256SUMS.txt`)**.
+**Adobe Speed Cleaner Pro v2.8.0** là trung tâm tiện ích mã nguồn mở Tiếng Việt siêu nhẹ (`406 KB`, biên dịch thuần **Native C# WPF `.NET Framework`**, khởi động `< 0.2s`, không cần cài thêm thư viện) dành cho anh em nhiếp ảnh, thiết kế và dựng phim dùng bộ Adobe trên Windows 10/11.
 
 ---
 
@@ -14,18 +14,23 @@
 
 | Phiên bản | Đặc điểm kỹ thuật | Kích thước | Link tải trực tiếp |
 | :--- | :--- | :---: | :---: |
-| ⚡ **`AdobeSpeedCleaner.exe`** *(Khuyên dùng)* | Giao diện **WPF Dark Studio 6 Tab** Tiếng Việt + Safe Config Patcher & Snapshot Revert từng mục, Transaction Junction, phân quyền `[User]`/`[Admin]`, Trực Khay & Auto-Update. | `390 KB` | [**⬇️ Tải `AdobeSpeedCleaner.exe`**](https://github.com/hoangdiep99/adobe-speed-cleaner/releases/latest/download/AdobeSpeedCleaner.exe) |
-| 💻 **`AdobeSpeedCleaner_CLI.exe`** *(Bản KTV / CLI)* | Bản dòng lệnh chuyên nghiệp hỗ trợ `--scan-only`, `--auto-clean`, `--dry-run`, `--snapshot-dir`, `--self-test` với Exit Code chuẩn (`0` / `2` / `3`). | `390 KB` | [**⬇️ Tải `AdobeSpeedCleaner_CLI.exe`**](https://github.com/hoangdiep99/adobe-speed-cleaner/releases/latest/download/AdobeSpeedCleaner_CLI.exe) |
+| ⚡ **`AdobeSpeedCleaner.exe`** *(Khuyên dùng)* | Giao diện **WPF Dark Studio 6 Tab** Tiếng Việt + Nút Bảo trì 1 chạm, SQLite `.lrcat` Vacuum, Safe Config Patcher & Snapshot Revert, Transaction Junction & Auto-Update. | `406 KB` | [**⬇️ Tải `AdobeSpeedCleaner.exe`**](https://github.com/hoangdiep99/adobe-speed-cleaner/releases/latest/download/AdobeSpeedCleaner.exe) |
+| 💻 **`AdobeSpeedCleaner_CLI.exe`** *(Bản KTV / CLI)* | Bản dòng lệnh chuyên nghiệp hỗ trợ `--scan-only`, `--auto-clean`, `--dry-run`, `--snapshot-dir`, `--self-test` với Exit Code chuẩn (`0` / `2` / `3`). | `406 KB` | [**⬇️ Tải `AdobeSpeedCleaner_CLI.exe`**](https://github.com/hoangdiep99/adobe-speed-cleaner/releases/latest/download/AdobeSpeedCleaner_CLI.exe) |
 | 🔐 **`SHA256SUMS.txt`** *(Chữ ký băm)* | Tệp mã băm SHA-256 tự động xuất từ `Build.ps1` dùng để đối chiếu toàn vẹn & Auto-Update. | `1 KB` | [**⬇️ Tải `SHA256SUMS.txt`**](https://github.com/hoangdiep99/adobe-speed-cleaner/releases/latest/download/SHA256SUMS.txt) |
 
 ```text
-25da6c23ebc5e0580921beca59fbabf6c706ac0c24bc7aee5887b68cccc95046  AdobeSpeedCleaner.exe
-dcbbcc888cfd4599b52c00d4f2b76a095a19542a105e84efbb67271a6405ac19  AdobeSpeedCleaner_CLI.exe
+202ec2070a8dcc4fc445ea9f3fa34f44ddbcac3d901a94ba9b030030d44919aa  AdobeSpeedCleaner.exe
+7f383221646f9b4d1b600e365753f9c47a1421a23365d1819755dc5462cbcfef  AdobeSpeedCleaner_CLI.exe
 ```
 
 ---
 
-## 🛡️ Điểm Mới Đột Phá Trên Nhánh `v2.7.0 Stable`
+## 🌟 Điểm Mới Đột Phá Trên Bản `v2.8.0`
+
+0. **⚡ Nút "Bảo Trì 1 Chạm" (One-Click Express) + Chống Phân Mảnh `.lrcat` & Quét Render Đa Ổ Đĩa**:
+   - **⚡ Bảo trì 1 chạm** ngay trên thanh Header & Khay hệ thống: Chạy trọn gói dọn 7 nhóm Cache chuẩn + xả RAM tiến trình ngầm Adobe + Safe Patch cấu hình lệch (kèm Snapshot) + mở khóa `PlayerDebugMode` trong 1 giây.
+   - **📸 Chống phân mảnh SQLite `.lrcat` (`VACUUM + ANALYZE`) ở Tab 4**: Gọi trực tiếp thư viện gốc `winsqlite3.dll` của Windows 10/11 trên bản sao nháp, kiểm tra `PRAGMA integrity_check` trước & sau khi nén và tự lưu Snapshot tệp `.lrcat` gốc trước khi tráo đổi.
+   - **🎬 Quét Rác Render Dự Án Cũ (`> 30 ngày`) Trên Mọi Ổ Đĩa (`C:`, `D:`, `E:...`)**: Phát hiện các thư mục `Adobe Premiere Pro Preview Files` và `After Effects Disk Cache` nằm quên trên các ổ lưu Job cũ (mặc định bỏ tích an toàn).
 
 1. **Snapshot `manifest.json` & Hoàn Tác Độc Lập Từng Cờ Cấu Hình (`%LocalAppData%\AdobeSpeedCleaner\Snapshots\<timestamp>\`)**:
    - Mọi thao tác sửa `MachinePrefs.psp`, `.agprefs`, `PSUserConfig.txt`, `MemoryUsage64`, `Media Cache` hay `UsageCC` đều tự động lưu bản chụp kèm `manifest.json` (mã băm `SHA-256` gốc + giá trị Registry cũ).
@@ -56,7 +61,7 @@ dcbbcc888cfd4599b52c00d4f2b76a095a19542a105e84efbb67271a6405ac19  AdobeSpeedClea
 .\dist\AdobeSpeedCleaner_CLI.exe --auto-clean-if-idle --snapshot-dir "D:\Studio_Backups\ASC_Snapshots"
 
 # 4. Đối chiếu mã băm SHA-256 trong script triển khai (Exit 0 = Khớp, Exit 3 = Lệch Hash)
-.\dist\AdobeSpeedCleaner_CLI.exe --verify-sha256 .\dist\AdobeSpeedCleaner.exe 25da6c23ebc5e0580921beca59fbabf6c706ac0c24bc7aee5887b68cccc95046
+.\dist\AdobeSpeedCleaner_CLI.exe --verify-sha256 .\dist\AdobeSpeedCleaner.exe 202ec2070a8dcc4fc445ea9f3fa34f44ddbcac3d901a94ba9b030030d44919aa
 
 # 5. Chạy bộ Unit Self-Test kiểm chứng Snapshot/Revert, SafeBinaryPatcher & PE Verifier
 .\dist\AdobeSpeedCleaner_CLI.exe --self-test

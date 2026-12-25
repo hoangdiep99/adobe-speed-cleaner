@@ -16,13 +16,13 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using WinForms = System.Windows.Forms;
 
-[assembly: AssemblyTitle("Adobe Speed Cleaner Pro v2.7.0")]
-[assembly: AssemblyDescription("Trung tâm Dọn Cache, Transaction Junction, Safe Config Patcher + Snapshot & Cứu hộ Adobe")]
+[assembly: AssemblyTitle("Adobe Speed Cleaner Pro v2.8.0")]
+[assembly: AssemblyDescription("Trung tâm Bảo trì 1 chạm, Dọn Cache, SQLite LRCAT Vacuum, Safe Patch + Snapshot & Cứu hộ Adobe")]
 [assembly: AssemblyCompany("DIP Studio")]
 [assembly: AssemblyProduct("Adobe Speed Cleaner Pro")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 DIP Studio")]
-[assembly: AssemblyVersion("2.7.0.0")]
-[assembly: AssemblyFileVersion("2.7.0.0")]
+[assembly: AssemblyVersion("2.8.0.0")]
+[assembly: AssemblyFileVersion("2.8.0.0")]
 [assembly: ComVisible(false)]
 
 namespace AdobeSpeedCleaner
@@ -126,7 +126,7 @@ namespace AdobeSpeedCleaner
             int smartScore;
             List<SmartConfigFinding> findings = SmartConfigAndProfileService.InspectAllAdobeConfigs(out smartScore);
 
-            Console.WriteLine("=== ADOBE SPEED CLEANER PRO v2.7.0 STABLE - BAO CAO TONG THE ===");
+            Console.WriteLine("=== ADOBE SPEED CLEANER PRO v2.8.0 - BAO CAO TONG THE ===");
             Console.WriteLine(string.Format(">>> DIEM CAU HINH THONG MINH (SMART CONFIG SCORE): {0}/100 ({1} hang muc) | SnapshotDir: {2}",
                 smartScore, findings.Count, SnapshotEngine.GetSnapshotRootDirectory()));
             foreach (SmartConfigFinding f in findings)
@@ -305,6 +305,18 @@ namespace AdobeSpeedCleaner
                     throw new Exception("Test 3 Failed: Self binary failed PE/Authenticode check.");
                 Console.WriteLine("[PASS] Test 3: PE & Authenticode Verifier (" + sigInfo + ")");
 
+                // Test 4: Native winsqlite3.dll Lightroom .lrcat VACUUM + Integrity Check + Snapshot
+                string testLrcat = Path.Combine(tempTestRoot, "Wedding_ẢnhCưới.lrcat");
+                JunctionAndLightroomService.CreateFragmentedTestSqliteCatalog(testLrcat);
+                long sizeBeforeVac = new FileInfo(testLrcat).Length;
+                LightroomCatalogItem lrItem = JunctionAndLightroomService.InspectCatalogFile(testLrcat);
+                JunctionAndLightroomService.OptimizeLightroomCatalogSqlite(lrItem, true);
+                long sizeAfterVac = new FileInfo(testLrcat).Length;
+                string vacSnapTime;
+                if (sizeAfterVac >= sizeBeforeVac || !SnapshotEngine.HasActiveSnapshot("lrcat_vacuum_Wedding_ẢnhCưới", out vacSnapTime))
+                    throw new Exception(string.Format("Test 4 Failed: Expected SQLite VACUUM to shrink catalog ({0} -> {1}) and save snapshot.", sizeBeforeVac, sizeAfterVac));
+                Console.WriteLine(string.Format("[PASS] Test 4: winsqlite3.dll LRCAT VACUUM + Integrity Check ({0} -> {1} bytes)", sizeBeforeVac, sizeAfterVac));
+
                 Console.WriteLine("ALL_SELF_TESTS_PASSED");
                 return ExitOk;
             }
@@ -347,6 +359,7 @@ namespace AdobeSpeedCleaner
 
         // Header & KPI Controls
         private Button _btnHeaderUpdate;
+        private Button _btnExpressOneClick;
         private Button _btnSmartScoreBadge;
         private Button _btnMinimizeTray;
         private Button _btnTurboHeader;
@@ -489,7 +502,7 @@ namespace AdobeSpeedCleaner
             try
             {
                 _trayIcon = new WinForms.NotifyIcon();
-                _trayIcon.Text = "Adobe Speed Cleaner Pro v2.7.0 (Trực bảo vệ Scratch Disk)";
+                _trayIcon.Text = "Adobe Speed Cleaner Pro v2.8.0 (Trực bảo vệ Scratch Disk)";
                 try
                 {
                     string exePath = Assembly.GetExecutingAssembly().Location;
@@ -502,6 +515,11 @@ namespace AdobeSpeedCleaner
 
                 WinForms.ContextMenuStrip menu = new WinForms.ContextMenuStrip();
                 menu.Items.Add("⚡ Mở Adobe Speed Cleaner Pro", null, delegate { RestoreFromTray(); });
+                menu.Items.Add("✨ Bảo trì nhanh toàn diện 1 chạm", null, delegate
+                {
+                    RestoreFromTray();
+                    ExecuteOneClickExpressAsync();
+                });
                 menu.Items.Add("🪄 Sửa nhanh lỗi Remove Tool & AI Photoshop", null, delegate
                 {
                     RestoreFromTray();
@@ -588,7 +606,7 @@ namespace AdobeSpeedCleaner
             Window.Hide();
             if (_trayIcon != null)
             {
-                _trayIcon.ShowBalloonTip(2500, "Adobe Speed Cleaner Pro v2.7.0",
+                _trayIcon.ShowBalloonTip(2500, "Adobe Speed Cleaner Pro v2.8.0",
                     "Đang trực nhẹ ở khay hệ thống (0% CPU) để canh dung lượng Scratch Disk. Nhấp đúp để mở lại.",
                     WinForms.ToolTipIcon.Info);
             }
@@ -607,7 +625,7 @@ namespace AdobeSpeedCleaner
             string xaml = @"
 <Window xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'
         xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'
-        Title='Adobe Speed Cleaner Pro v2.7.0 — Trung Tâm Tối Ưu, Safe Patch + Snapshot, Junction &amp; Cứu Hộ Adobe'
+        Title='Adobe Speed Cleaner Pro v2.8.0 — Bảo Trì 1 Chạm, Safe Patch + Snapshot, LRCAT Vacuum &amp; Cứu Hộ Adobe'
         Width='1140' Height='795' MinWidth='990' MinHeight='680'
         WindowStartupLocation='CenterScreen'
         Background='#0B1120' Foreground='#F8FAFC'
@@ -768,24 +786,26 @@ namespace AdobeSpeedCleaner
                     <StackPanel Orientation='Horizontal' VerticalAlignment='Center'>
                         <TextBlock Text='Adobe Speed Cleaner' FontSize='19.5' FontWeight='Bold' Foreground='#F8FAFC' Margin='0,0,8,0'/>
                         <Border Background='#064E3B' BorderBrush='#10B981' BorderThickness='1' CornerRadius='5' Padding='7,1' VerticalAlignment='Center'>
-                            <TextBlock Text='PRO STUDIO v2.7 STABLE' FontSize='10.2' FontWeight='Bold' Foreground='#6EE7B7'/>
+                            <TextBlock Text='PRO STUDIO v2.8' FontSize='10.2' FontWeight='Bold' Foreground='#6EE7B7'/>
                         </Border>
                     </StackPanel>
-                    <TextBlock Text='Dọn Cache • Transaction Junction (rstrtmgr) • Safe Config Patcher + Snapshot Revert • Fix Remove Tool &amp; Cứu hộ'
+                    <TextBlock Text='Bảo trì 1 chạm • Quét Render cũ đa ổ đĩa • Chống phân mảnh SQLite .lrcat • Safe Config + Snapshot • Fix Remove Tool'
                                FontSize='11.5' Foreground='#94A3B8' Margin='0,2,0,0'/>
                 </StackPanel>
             </StackPanel>
             <StackPanel Grid.Column='1' Orientation='Horizontal' VerticalAlignment='Center'>
-                <Button x:Name='BtnHeaderUpdate' Visibility='Collapsed' Style='{StaticResource SuccessButton}' Margin='0,0,7,0'
+                <Button x:Name='BtnHeaderUpdate' Visibility='Collapsed' Style='{StaticResource SuccessButton}' Margin='0,0,6,0'
                         Content='✨ Cập nhật bản mới'/>
-                <Button x:Name='BtnSmartScoreBadge' Style='{StaticResource SecondaryButton}' Margin='0,0,7,0'
+                <Button x:Name='BtnExpressOneClick' Style='{StaticResource SuccessButton}' Margin='0,0,6,0' Padding='12,7'
+                        Content='⚡ Bảo trì 1 chạm'/>
+                <Button x:Name='BtnSmartScoreBadge' Style='{StaticResource SecondaryButton}' Margin='0,0,6,0'
                         Content='🔬 Cấu hình: --/100'/>
-                <Button x:Name='BtnMinimizeTray' Style='{StaticResource SecondaryButton}' Margin='0,0,7,0'
-                        Content='📌 Ẩn xuống Khay'/>
-                <Button x:Name='BtnTurboHeader' Style='{StaticResource TurboButton}' Margin='0,0,7,0'
-                        Content='🚀 Studio Turbo'/>
-                <Button x:Name='BtnQuickKillRam' Style='{StaticResource SecondaryButton}'
-                        Content='⚡ Giải phóng RAM'/>
+                <Button x:Name='BtnTurboHeader' Style='{StaticResource TurboButton}' Margin='0,0,6,0' Padding='12,7'
+                        Content='🚀 Turbo'/>
+                <Button x:Name='BtnQuickKillRam' Style='{StaticResource SecondaryButton}' Margin='0,0,6,0'
+                        Content='🧹 Xả RAM'/>
+                <Button x:Name='BtnMinimizeTray' Style='{StaticResource SecondaryButton}'
+                        Content='📌 Khay'/>
             </StackPanel>
         </Grid>
 
@@ -1183,13 +1203,16 @@ namespace AdobeSpeedCleaner
                                             </StackPanel>
                                             <StackPanel Grid.Column='2' Orientation='Horizontal' VerticalAlignment='Center'>
                                                 <Button Content='🔓 Mở khóa .lock' Tag='LR_UNLOCK' IsEnabled='{Binding CanUnlock}'
-                                                        Style='{StaticResource PrimaryButton}' Padding='10,6' FontSize='11.4' Margin='0,0,6,0'/>
+                                                        Style='{StaticResource PrimaryButton}' Padding='9,6' FontSize='11.2' Margin='0,0,5,0'/>
+                                                <Button Content='⚡ Tối ưu .lrcat' Tag='LR_VACUUM' IsEnabled='{Binding CanOptimizeSqlite}'
+                                                        ToolTip='Chống phân mảnh SQLite VACUUM + PRAGMA integrity_check (Tự lưu Snapshot trước khi nén)'
+                                                        Style='{StaticResource TurboButton}' Padding='10,6' FontSize='11.2' Margin='0,0,5,0'/>
                                                 <Button Content='🧹 Dọn Previews' Tag='LR_CLEAN_PREVIEWS' IsEnabled='{Binding CanCleanPreviews}'
-                                                        Style='{StaticResource SuccessButton}' Padding='10,6' FontSize='11.4' Margin='0,0,6,0'/>
-                                                <Button Content='🗂 Giữ 3 Backup mới' Tag='LR_TRIM_BACKUPS' IsEnabled='{Binding CanTrimBackups}'
-                                                        Style='{StaticResource SecondaryButton}' Padding='10,6' FontSize='11.4' Margin='0,0,6,0'/>
+                                                        Style='{StaticResource SuccessButton}' Padding='10,6' FontSize='11.2' Margin='0,0,5,0'/>
+                                                <Button Content='🗂 Giữ 3 Backup' Tag='LR_TRIM_BACKUPS' IsEnabled='{Binding CanTrimBackups}'
+                                                        Style='{StaticResource SecondaryButton}' Padding='9,6' FontSize='11.2' Margin='0,0,5,0'/>
                                                 <Button Content='📂 Mở' Tag='LR_OPEN'
-                                                        Style='{StaticResource SecondaryButton}' Padding='9,6' FontSize='11.4'/>
+                                                        Style='{StaticResource SecondaryButton}' Padding='8,6' FontSize='11.2'/>
                                             </StackPanel>
                                         </Grid>
                                     </Border>
@@ -1544,7 +1567,7 @@ namespace AdobeSpeedCleaner
                                         <ColumnDefinition Width='Auto'/>
                                         <ColumnDefinition Width='*'/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Text='NHẬT KÝ THAO TÁC (v2.7.0 STABLE)' FontSize='10.8' FontWeight='Bold' Foreground='#94A3B8' VerticalAlignment='Center' Margin='0,0,12,0'/>
+                                    <TextBlock Text='NHẬT KÝ THAO TÁC (v2.8.0)' FontSize='10.8' FontWeight='Bold' Foreground='#94A3B8' VerticalAlignment='Center' Margin='0,0,12,0'/>
                                     <Button x:Name='BtnCheckUpdateManual' Grid.Column='1' Style='{StaticResource SecondaryButton}' Padding='9,3.5' FontSize='11'
                                             Content='🔄 Kiểm tra cập nhật (Xác thực SHA256SUMS)'/>
                                     <CheckBox x:Name='ChkTelemetryEnabled' Grid.Column='2' HorizontalAlignment='Right' VerticalAlignment='Center' Foreground='#94A3B8' FontSize='11'
@@ -1567,7 +1590,7 @@ namespace AdobeSpeedCleaner
             </Grid.ColumnDefinitions>
 
             <StackPanel Grid.Column='0' VerticalAlignment='Center' Margin='0,0,14,0'>
-                <TextBlock x:Name='StatusText' Text='Đang khởi tạo Adobe Speed Cleaner Pro v2.7.0 Stable...' FontSize='12.2' Foreground='#CBD5E1' Margin='0,0,0,5'/>
+                <TextBlock x:Name='StatusText' Text='Đang khởi tạo Adobe Speed Cleaner Pro v2.8.0...' FontSize='12.2' Foreground='#CBD5E1' Margin='0,0,0,5'/>
                 <ProgressBar x:Name='ProgressBar' Height='5' Background='#1E293B' Foreground='#3B82F6' BorderThickness='0' Minimum='0' Maximum='100' Value='0'/>
             </StackPanel>
 
@@ -1586,6 +1609,7 @@ namespace AdobeSpeedCleaner
         private void BindControls()
         {
             _btnHeaderUpdate = (Button)Window.FindName("BtnHeaderUpdate");
+            _btnExpressOneClick = (Button)Window.FindName("BtnExpressOneClick");
             _btnSmartScoreBadge = (Button)Window.FindName("BtnSmartScoreBadge");
             _btnMinimizeTray = (Button)Window.FindName("BtnMinimizeTray");
             _btnTurboHeader = (Button)Window.FindName("BtnTurboHeader");
@@ -1699,6 +1723,7 @@ namespace AdobeSpeedCleaner
             _smartConfigListControl.AddHandler(Button.ClickEvent, new RoutedEventHandler(OnSmartConfigItemButtonClick));
 
             // Header & Footer actions
+            _btnExpressOneClick.Click += delegate { ExecuteOneClickExpressAsync(); };
             _btnSmartScoreBadge.Click += delegate { _mainTabControl.SelectedIndex = 5; };
             _btnMinimizeTray.Click += delegate { MinimizeToTray(); };
             _btnHeaderUpdate.Click += delegate { PromptAndApplyUpdate(); };
@@ -1871,7 +1896,7 @@ namespace AdobeSpeedCleaner
 
         private void OnWindowLoaded(object sender, RoutedEventArgs e)
         {
-            AppendLog("Khởi động Adobe Speed Cleaner Pro v2.7.0 Stable thành công.");
+            AppendLog("Khởi động Adobe Speed Cleaner Pro v2.8.0 thành công.");
             TelemetryService.TrackAppOpenAsync();
             LoadPrefAppsDropdown();
             StartFullScanAsync();
@@ -2503,6 +2528,42 @@ namespace AdobeSpeedCleaner
                     UpdateLrSummaryText();
                     MessageBox.Show(Window, msg, "Mở khóa Lightroom Catalog", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
+                else if (action == "LR_VACUUM")
+                {
+                    string q = string.Format(
+                        "Chống phân mảnh & nén gọn cơ sở dữ liệu SQLite (VACUUM + ANALYZE) cho Catalog [{0}] ({1})?\n\n" +
+                        "• Thực hiện trên bản sao tạm kèm kiểm tra PRAGMA integrity_check trước & sau khi nén.\n" +
+                        "• Tự động chụp Snapshot tệp .lrcat gốc trước khi tráo đổi an toàn.",
+                        item.CatalogName, FormatUtils.FormatBytes(item.CatalogFileBytes));
+                    if (MessageBox.Show(Window, q, "Tối ưu SQLite Lightroom Catalog (.lrcat)", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                        return;
+
+                    SetBusy(true, "Đang kiểm tra toàn vẹn & chống phân mảnh SQLite cho " + item.CatalogName + "...");
+                    Task.Run(delegate
+                    {
+                        try
+                        {
+                            string msg = JunctionAndLightroomService.OptimizeLightroomCatalogSqlite(item, true);
+                            Window.Dispatcher.Invoke(new Action(delegate
+                            {
+                                AppendLog("⚡ Đã tối ưu SQLite Catalog: " + item.CatalogName);
+                                UpdateLrSummaryText();
+                                SetBusy(false, "Đã chống phân mảnh SQLite Catalog thành công!");
+                                UpdateSelectedTotalsUI();
+                                MessageBox.Show(Window, msg, "Tối ưu Lightroom Catalog hoàn tất", MessageBoxButton.OK, MessageBoxImage.Information);
+                            }));
+                        }
+                        catch (Exception ex)
+                        {
+                            Window.Dispatcher.Invoke(new Action(delegate
+                            {
+                                SetBusy(false, "Tạm dừng tối ưu Catalog: " + ex.Message);
+                                UpdateSelectedTotalsUI();
+                                MessageBox.Show(Window, ex.Message, "Thông báo Lightroom SQLite", MessageBoxButton.OK, MessageBoxImage.Warning);
+                            }));
+                        }
+                    });
+                }
                 else if (action == "LR_CLEAN_PREVIEWS")
                 {
                     string q = string.Format("Bạn có muốn dọn sạch bộ đệm xem trước Previews.lrdata ({0}) của Catalog [{1}]?\n\n• Cam kết giữ nguyên 100% file chỉnh màu (.lrcat) và AI Mask (.lrcat-data).\n• Khi mở lại các ảnh cũ, Lightroom sẽ tự động dựng lại ảnh xem trước.",
@@ -2611,6 +2672,7 @@ namespace AdobeSpeedCleaner
             _btnScan.IsEnabled = !busy;
             _btnSelectSafe.IsEnabled = !busy;
             _btnCleanNow.IsEnabled = !busy;
+            if (_btnExpressOneClick != null) _btnExpressOneClick.IsEnabled = !busy;
             _btnTurboHeader.IsEnabled = !busy;
             _btnRunTurboTab.IsEnabled = !busy;
             _btnExportGearZip.IsEnabled = !busy;
@@ -2868,6 +2930,103 @@ namespace AdobeSpeedCleaner
             RefreshSystemStatusAndHealthAsync();
             _statusText.Text = msg;
             MessageBox.Show(Window, msg, "Giải phóng RAM tiến trình ngầm Adobe", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+
+        private void ExecuteOneClickExpressAsync()
+        {
+            if (_isBusy) return;
+
+            string confirm =
+                "Chạy quy trình [⚡ Bảo Trì Toàn Diện 1 Chạm] (100% quyền [User], an toàn tuyệt đối)?\n\n" +
+                "1. Dọn sạch 7 nhóm Cache & Scratch Disk chuẩn an toàn (bỏ qua các mục tùy chọn nhạy cảm).\n" +
+                "2. Đóng gọn các tiến trình ngầm Adobe gây tốn RAM.\n" +
+                "3. Tự động Safe Patch + lưu Snapshot các cấu hình Adobe đang lệch chuẩn.\n" +
+                "4. Mở khóa chữ ký CEP Panel (PlayerDebugMode CSXS 7–27).\n\n" +
+                "Bắt đầu ngay?";
+            if (MessageBox.Show(Window, confirm, "Bảo Trì Toàn Diện 1 Chạm", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                return;
+
+            SetBusy(true, "⚡ Đang chạy Bảo Trì Toàn Diện 1 Chạm...");
+            Task.Run(delegate
+            {
+                Stopwatch sw = Stopwatch.StartNew();
+                try
+                {
+                    // 1. Clean 7 safe default cache categories
+                    List<CacheCategoryItem> safeCats = CleanerEngine.BuildDefaultCategories();
+                    foreach (CacheCategoryItem c in safeCats) c.IsSelected = c.IsSafeDefault;
+                    CleanerEngine.ScanCategories(safeCats);
+                    CleanResultSummary cleanRes = CleanerEngine.CleanSelectedCategories(safeCats, null, false);
+
+                    // 2. Free Adobe background bloatware RAM
+                    int killedBg;
+                    long freedRam;
+                    CleanerEngine.StopAdobeBackgroundProcesses(out killedBg, out freedRam);
+
+                    // 3. Apply safe config optimizations (with automatic Snapshots; skip if target app is open)
+                    int scoreBefore;
+                    List<SmartConfigFinding> findings = SmartConfigAndProfileService.InspectAllAdobeConfigs(out scoreBefore);
+                    int fixedConfigs = 0;
+                    int skippedOpenConfigs = 0;
+                    foreach (SmartConfigFinding f in findings.Where(x => x.CanAutoFix))
+                    {
+                        try
+                        {
+                            SmartConfigAndProfileService.ApplySmartConfigFix(f);
+                            fixedConfigs++;
+                        }
+                        catch
+                        {
+                            skippedOpenConfigs++;
+                        }
+                    }
+
+                    // 4. Ensure PlayerDebugMode is unlocked
+                    GearAndPluginService.EnablePlayerDebugModeAllVersions();
+                    sw.Stop();
+
+                    int scoreAfter;
+                    SmartConfigAndProfileService.InspectAllAdobeConfigs(out scoreAfter);
+
+                    string summary = string.Format(
+                        "⚡ ĐÃ HOÀN TẤT BẢO TRÌ TOÀN DIỆN 1 CHẠM ({0:0.00}s)!\n\n" +
+                        "• 🧹 Cache & Scratch Disk: Đã thu hồi {1} ({2:N0} tệp xóa{3})\n" +
+                        "• 🧠 Tiến trình ngầm Adobe: Đã đóng {4} tiến trình (~{5} RAM)\n" +
+                        "• 🔬 Smart Config + Snapshot: Điểm cấu hình {6}/100 ➜ {7}/100 (Đã tối ưu {8} mục{9})\n" +
+                        "• 🔓 Chữ ký Plugin CEP: Đã mở khóa PlayerDebugMode (CSXS 7–27)",
+                        sw.Elapsed.TotalSeconds,
+                        FormatUtils.FormatBytes(cleanRes.BytesFreed),
+                        cleanRes.FilesDeleted,
+                        cleanRes.FilesSkippedLocked > 0 ? string.Format(", giữ an toàn {0} tệp đang mở", cleanRes.FilesSkippedLocked) : "",
+                        killedBg,
+                        FormatUtils.FormatBytes(freedRam),
+                        scoreBefore,
+                        scoreAfter,
+                        fixedConfigs,
+                        skippedOpenConfigs > 0 ? string.Format(", bỏ qua {0} mục do đang mở app", skippedOpenConfigs) : "");
+
+                    OperationLogger.Log("EXPRESS_1CLICK", "OK", string.Format("Freed={0}, RAM={1}, FixedCfg={2}, Score={3}->{4}",
+                        FormatUtils.FormatBytes(cleanRes.BytesFreed), FormatUtils.FormatBytes(freedRam), fixedConfigs, scoreBefore, scoreAfter));
+
+                    Window.Dispatcher.Invoke(new Action(delegate
+                    {
+                        AppendLog(string.Format("⚡ Bảo trì 1 chạm hoàn tất ({0:0.00}s): Cache {1}, RAM {2}, Điểm cấu hình {3}/100.",
+                            sw.Elapsed.TotalSeconds, FormatUtils.FormatBytes(cleanRes.BytesFreed), FormatUtils.FormatBytes(freedRam), scoreAfter));
+                        SetBusy(false, "⚡ Đã hoàn tất Bảo Trì 1 Chạm!");
+                        StartFullScanAsync();
+                        MessageBox.Show(Window, summary, "Bảo Trì 1 Chạm Hoàn Tất", MessageBoxButton.OK, MessageBoxImage.Information);
+                    }));
+                }
+                catch (Exception ex)
+                {
+                    Window.Dispatcher.Invoke(new Action(delegate
+                    {
+                        SetBusy(false, "Lỗi Bảo trì 1 chạm: " + ex.Message);
+                        UpdateSelectedTotalsUI();
+                        MessageBox.Show(Window, "Có lỗi xảy ra: " + ex.Message, "Bảo Trì 1 Chạm", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    }));
+                }
+            });
         }
 
         private void ExecuteStudioTurboMode(bool stopServicesAdmin)

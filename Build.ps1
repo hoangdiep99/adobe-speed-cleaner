@@ -42,7 +42,7 @@ $manifestPath = Join-Path $here 'app.manifest'
 $manifestXml = @'
 <?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="2.7.0.0" name="AdobeSpeedCleaner.Pro"/>
+  <assemblyIdentity version="2.8.0.0" name="AdobeSpeedCleaner.Pro"/>
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v2">
     <security>
       <requestedPrivileges xmlns="urn:schemas-microsoft-com:asm.v3">
@@ -134,7 +134,7 @@ $sumsPath = Join-Path $distDir 'SHA256SUMS.txt'
 $sumsContent = "$guiSha  AdobeSpeedCleaner.exe`r`n$cliSha  AdobeSpeedCleaner_CLI.exe`r`n"
 [System.IO.File]::WriteAllText($sumsPath, $sumsContent, (New-Object System.Text.UTF8Encoding($false)))
 
-Write-Output "Built v2.7.0 Stable Pro successfully:"
+Write-Output "Built v2.8.0 Pro successfully:"
 Write-Output "  GUI EXE: $outGuiExe ($guiSha)"
 Write-Output "  CLI EXE: $outCliExe ($cliSha)"
 Write-Output "  SHA256 : $sumsPath"

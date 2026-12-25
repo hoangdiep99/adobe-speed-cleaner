@@ -385,6 +385,7 @@ namespace AdobeSpeedCleaner
         }
 
         public bool CanUnlock { get { return HasLockFile; } }
+        public bool CanOptimizeSqlite { get { return !HasLockFile && CatalogFileBytes >= 64 * 1024; } }
         public bool CanCleanPreviews { get { return PreviewsBytes > 0; } }
         public bool CanTrimBackups { get { return BackupCount > 3 && OldBackupsBytes > 0; } }
 

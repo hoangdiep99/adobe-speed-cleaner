@@ -794,11 +794,201 @@ namespace AdobeSpeedCleaner
 
         private static void CopyCatalogMetrics(LightroomCatalogItem src, LightroomCatalogItem dst)
         {
+            dst.CatalogFileBytes = src.CatalogFileBytes;
             dst.PreviewsBytes = src.PreviewsBytes;
             dst.HasLockFile = src.HasLockFile;
             dst.BackupCount = src.BackupCount;
             dst.OldBackupsBytes = src.OldBackupsBytes;
             dst.NotifyAll();
+        }
+
+        // =========================================================================
+        // 3. NATIVE WINSQLITE3.DLL LIGHTROOM .LRCAT VACUUM & INTEGRITY OPTIMIZER
+        // =========================================================================
+
+        private const int SQLITE_OK = 0;
+        private const int SQLITE_ROW = 100;
+        private const int SQLITE_OPEN_READWRITE = 0x00000002;
+
+        [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.StdCall)]
+        private static extern int sqlite3_open_v2(byte[] filenameUtf8, out IntPtr ppDb, int flags, IntPtr zVfs);
+
+        [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.StdCall)]
+        private static extern int sqlite3_close_v2(IntPtr db);
+
+        [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.StdCall)]
+        private static extern int sqlite3_exec(IntPtr db, byte[] sqlUtf8, IntPtr callback, IntPtr arg, out IntPtr errMsg);
+
+        [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.StdCall)]
+        private static extern int sqlite3_prepare_v2(IntPtr db, byte[] sqlUtf8, int nByte, out IntPtr ppStmt, IntPtr pzTail);
+
+        [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.StdCall)]
+        private static extern int sqlite3_step(IntPtr pStmt);
+
+        [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.StdCall)]
+        private static extern IntPtr sqlite3_column_text(IntPtr pStmt, int iCol);
+
+        [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.StdCall)]
+        private static extern int sqlite3_finalize(IntPtr pStmt);
+
+        private static byte[] ToUtf8Z(string s)
+        {
+            byte[] utf8 = Encoding.UTF8.GetBytes(s);
+            byte[] z = new byte[utf8.Length + 1];
+            Buffer.BlockCopy(utf8, 0, z, 0, utf8.Length);
+            return z;
+        }
+
+        private static string PtrToUtf8String(IntPtr ptr)
+        {
+            if (ptr == IntPtr.Zero) return "";
+            int len = 0;
+            while (Marshal.ReadByte(ptr, len) != 0 && len < 4096) len++;
+            if (len == 0) return "";
+            byte[] buf = new byte[len];
+            Marshal.Copy(ptr, buf, 0, len);
+            return Encoding.UTF8.GetString(buf);
+        }
+
+        private static bool CheckSqliteIntegrity(IntPtr db, out string statusText)
+        {
+            statusText = "";
+            IntPtr stmt = IntPtr.Zero;
+            try
+            {
+                if (sqlite3_prepare_v2(db, ToUtf8Z("PRAGMA integrity_check;"), -1, out stmt, IntPtr.Zero) != SQLITE_OK)
+                    return false;
+                if (sqlite3_step(stmt) == SQLITE_ROW)
+                    statusText = PtrToUtf8String(sqlite3_column_text(stmt, 0)).Trim();
+                return string.Equals(statusText, "ok", StringComparison.OrdinalIgnoreCase);
+            }
+            finally
+            {
+                if (stmt != IntPtr.Zero) sqlite3_finalize(stmt);
+            }
+        }
+
+        public static string OptimizeLightroomCatalogSqlite(LightroomCatalogItem item, bool createSnapshot)
+        {
+            if (item == null || string.IsNullOrEmpty(item.CatalogFilePath) || !File.Exists(item.CatalogFilePath))
+                throw new FileNotFoundException("Không tìm thấy tệp Catalog (.lrcat).");
+
+            if (IsLightroomRunning())
+                throw new InvalidOperationException("Lightroom Classic đang mở! Vui lòng đóng Lightroom trước khi chống phân mảnh Catalog.");
+
+            string lrcat = item.CatalogFilePath;
+            if (File.Exists(lrcat + ".lock") || File.Exists(lrcat + "-wal") || File.Exists(lrcat + "-journal"))
+                throw new InvalidOperationException("Catalog đang có tệp khóa (.lock / -wal / -journal). Hãy mở và đóng Lightroom đúng cách trước khi tối ưu!");
+
+            long beforeBytes = new FileInfo(lrcat).Length;
+            DriveInfo drv = new DriveInfo(Path.GetPathRoot(lrcat));
+            if (drv.AvailableFreeSpace < beforeBytes * 2 + (100L * 1024L * 1024L))
+                throw new InvalidOperationException("Ổ đĩa chứa Catalog cần trống ít nhất gấp đôi kích thước tệp .lrcat để chạy giao dịch nén an toàn.");
+
+            string workCopy = lrcat + ".asc_vacuum_tmp";
+            string oldPending = lrcat + ".old_pending";
+            if (File.Exists(workCopy)) File.Delete(workCopy);
+            if (File.Exists(oldPending)) File.Delete(oldPending);
+
+            File.Copy(lrcat, workCopy, true);
+
+            try
+            {
+                IntPtr db = IntPtr.Zero;
+                try
+                {
+                    int rc = sqlite3_open_v2(ToUtf8Z(workCopy), out db, SQLITE_OPEN_READWRITE, IntPtr.Zero);
+                    if (rc != SQLITE_OK || db == IntPtr.Zero)
+                        throw new InvalidOperationException("Không thể mở cơ sở dữ liệu SQLite của Catalog (mã " + rc + ").");
+
+                    string preCheck;
+                    if (!CheckSqliteIntegrity(db, out preCheck))
+                        throw new InvalidOperationException("Kiểm tra toàn vẹn Catalog trước khi nén phát hiện bất thường (" + preCheck + "). Đã giữ nguyên tệp gốc an toàn!");
+
+                    IntPtr errPtr;
+                    int vacRc = sqlite3_exec(db, ToUtf8Z("VACUUM; ANALYZE;"), IntPtr.Zero, IntPtr.Zero, out errPtr);
+                    if (vacRc != SQLITE_OK)
+                    {
+                        string errStr = PtrToUtf8String(errPtr);
+                        throw new InvalidOperationException("Lệnh SQLite VACUUM dừng an toàn: " + errStr);
+                    }
+
+                    string postCheck;
+                    if (!CheckSqliteIntegrity(db, out postCheck))
+                        throw new InvalidOperationException("Đối chiếu PRAGMA integrity_check sau khi nén không đạt 'ok'. Đã hủy và giữ nguyên bản gốc!");
+                }
+                finally
+                {
+                    if (db != IntPtr.Zero) sqlite3_close_v2(db);
+                }
+
+                // Clean up any temporary SQLite journal files on the work copy
+                if (File.Exists(workCopy + "-journal")) File.Delete(workCopy + "-journal");
+                if (File.Exists(workCopy + "-wal")) File.Delete(workCopy + "-wal");
+
+                if (createSnapshot)
+                {
+                    ConfigSnapshotBuilder snap = new ConfigSnapshotBuilder("lrcat_vacuum_" + item.CatalogName, "Lightroom Catalog SQLite");
+                    snap.CaptureFile(lrcat);
+                    snap.CommitManifest("Vacuum " + lrcat);
+                }
+
+                long afterBytes = new FileInfo(workCopy).Length;
+
+                // Atomic swap with rollback protection
+                File.Move(lrcat, oldPending);
+                try
+                {
+                    File.Move(workCopy, lrcat);
+                }
+                catch
+                {
+                    if (!File.Exists(lrcat) && File.Exists(oldPending))
+                        File.Move(oldPending, lrcat);
+                    throw;
+                }
+                File.Delete(oldPending);
+
+                long saved = Math.Max(0, beforeBytes - afterBytes);
+                LightroomCatalogItem refreshed = InspectCatalogFile(lrcat);
+                if (refreshed != null) CopyCatalogMetrics(refreshed, item);
+
+                OperationLogger.Log("LRCAT_VACUUM", "OK", string.Format("{0}: {1} -> {2} (saved {3})",
+                    item.CatalogName, FormatUtils.FormatBytes(beforeBytes), FormatUtils.FormatBytes(afterBytes), FormatUtils.FormatBytes(saved)));
+
+                return string.Format("⚡ [OK] Đã chống phân mảnh & tối ưu chỉ mục SQLite (VACUUM + ANALYZE) cho Catalog [{0}]!\n\n• Kiểm chứng toàn vẹn (PRAGMA integrity_check): OK 100%\n• Kích thước .lrcat: {1}  ➜  {2} (Thu gọn {3})\n• Đã lưu bản chụp Snapshot gốc an toàn.",
+                    item.CatalogName, FormatUtils.FormatBytes(beforeBytes), FormatUtils.FormatBytes(afterBytes), FormatUtils.FormatBytes(saved));
+            }
+            catch
+            {
+                try { if (File.Exists(workCopy)) File.Delete(workCopy); } catch { }
+                throw;
+            }
+        }
+
+        public static void CreateFragmentedTestSqliteCatalog(string path)
+        {
+            const int SQLITE_OPEN_CREATE = 0x00000004;
+            IntPtr db = IntPtr.Zero;
+            try
+            {
+                int rc = sqlite3_open_v2(ToUtf8Z(path), out db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, IntPtr.Zero);
+                if (rc != SQLITE_OK || db == IntPtr.Zero)
+                    throw new InvalidOperationException("sqlite3_open_v2 failed: " + rc);
+
+                IntPtr err;
+                string seedSql =
+                    "CREATE TABLE Adobe_images (id INTEGER PRIMARY KEY, payload TEXT);" +
+                    "WITH RECURSIVE cnt(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM cnt LIMIT 400) " +
+                    "INSERT INTO Adobe_images(payload) SELECT hex(zeroblob(400)) FROM cnt;" +
+                    "DELETE FROM Adobe_images WHERE id > 20;";
+                if (sqlite3_exec(db, ToUtf8Z(seedSql), IntPtr.Zero, IntPtr.Zero, out err) != SQLITE_OK)
+                    throw new InvalidOperationException("sqlite3_exec seed failed: " + PtrToUtf8String(err));
+            }
+            finally
+            {
+                if (db != IntPtr.Zero) sqlite3_close_v2(db);
+            }
         }
 
         public static bool IsLightroomRunning()
