@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Adobe Speed Cleaner Pro v2.8.0 — Bảo Trì 1 Chạm, SQLite LRCAT Vacuum, Safe Patch &amp; Cứu Hộ Adobe</title>
-  <meta name="description" content="Tiện ích Tiếng Việt mã nguồn mở siêu nhẹ (~406 KB Native C# WPF) dành cho Windows 10/11: Bảo trì toàn diện 1 chạm, quét rác Render dự án cũ đa ổ đĩa, chống phân mảnh SQLite .lrcat (winsqlite3.dll), Safe Config Patcher + Snapshot &amp; Auto-Update SHA256SUMS.txt." />
+  <title>Adobe Speed Cleaner Pro v2.9.0 (Windows &amp; macOS) — Bảo Trì 1 Chạm, LRCAT Vacuum &amp; Cứu Hộ Adobe</title>
+  <meta name="description" content="Tiện ích Tiếng Việt mã nguồn mở siêu nhẹ dành cho cả Windows 10/11 (.exe ~406 KB) và macOS Apple Silicon M1–M4 / Intel (.dmg Native SwiftUI): Bảo trì 1 chạm, chuyển ổ Junction/Symlink, chống phân mảnh SQLite .lrcat &amp; sửa lỗi Remove Tool 2026." />
 
   <!-- Open Graph / Social Sharing (Zalo, Facebook, Telegram) -->
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://hoangdiep99.github.io/adobe-speed-cleaner/" />
-  <meta property="og:title" content="Adobe Speed Cleaner Pro v2.8.0 — Bảo Trì 1 Chạm, Chống Phân Mảnh .lrcat &amp; Safe Config Patcher" />
+  <meta property="og:title" content="Adobe Speed Cleaner Pro v2.9.0 — Hỗ Trợ Cả Windows (.exe) &amp; macOS (.dmg)" />
   <meta property="og:description" content="Dọn hàng chục GB Scratch Disk &amp; Media Cache, di chuyển kho CC Libraries / AI ModelZoo khỏi ổ C: không mất 1 file nào, mở khóa &amp; dọn Previews Lightroom Classic chỉ với 1 chạm." />
   <meta property="og:image" content="https://hoangdiep99.github.io/adobe-speed-cleaner/logo.png" />
 
@@ -627,7 +627,7 @@
       <a href="#" class="brand">
         <img src="./logo.png" alt="Adobe Speed Cleaner Logo" />
         <span>Adobe Speed Cleaner</span>
-        <span class="brand-tag">PRO v2.8</span>
+        <span class="brand-tag">PRO v2.9 WIN &amp; MAC</span>
       </a>
       <nav class="nav-links">
         <a href="#preview">Giao diện 6 Tab</a>
@@ -647,9 +647,9 @@
   <section class="hero">
     <div class="container">
       <div class="hero-badges">
-        <span class="pill pill-blue" id="badge-version">🏷️ Phiên bản v2.8.0 • Mới nhất</span>
-        <span class="pill pill-emerald">🛡️ 100% Native C# WPF (~406 KB) • SHA256SUMS Auto-Update</span>
-        <span class="pill pill-purple">⚡ Mới: Bảo Trì 1 Chạm • SQLite .lrcat Vacuum • Quét Render Cũ Đa Ổ Đĩa</span>
+        <span class="pill pill-blue" id="badge-version">🏷️ Phiên bản v2.9.0 • Windows &amp; macOS</span>
+        <span class="pill pill-emerald">🪟 Native C# WPF (~406 KB) + 🍎 Native SwiftUI macOS (M1–M4 &amp; Intel)</span>
+        <span class="pill pill-purple">⚡ Bảo Trì 1 Chạm • SQLite .lrcat Vacuum • Junction &amp; Symlink</span>
       </div>
 
       <h1>Trung Tâm Tối Ưu Tốc Độ, Sao Lưu Đồ Nghề, Soi Cấu Hình &amp; Cứu Hộ Bộ Adobe</h1>
@@ -663,10 +663,13 @@
 
       <div class="hero-cta">
         <a href="https://github.com/hoangdiep99/adobe-speed-cleaner/releases/latest/download/AdobeSpeedCleaner.exe" class="btn btn-emerald btn-lg">
-          ⬇️ Tải AdobeSpeedCleaner.exe <span style="opacity:.85;font-weight:500" id="hero-clean-size">(~406 KB)</span>
+          🪟 Tải bản Windows (.exe) <span style="opacity:.85;font-weight:500" id="hero-clean-size">(~406 KB)</span>
+        </a>
+        <a href="https://github.com/hoangdiep99/adobe-speed-cleaner/releases/latest/download/AdobeSpeedCleaner_Mac.dmg" class="btn btn-primary btn-lg">
+          🍎 Tải bản macOS (.dmg) <span style="opacity:.85;font-weight:500" id="hero-mac-size">(M1–M4 &amp; Intel)</span>
         </a>
         <a href="https://github.com/hoangdiep99/adobe-speed-cleaner" target="_blank" rel="noopener" class="btn btn-outline btn-lg">
-          💻 Xem Mã nguồn GitHub
+          💻 Mã nguồn GitHub
         </a>
       </div>
 
@@ -1015,49 +1018,73 @@
         <p>Không cần cài đặt (Portable), không đòi quyền UAC Admin phiền phức khi mở hằng ngày, mã nguồn mở 100%.</p>
       </div>
 
-      <div class="grid-2">
+      <div class="grid-3">
         <div class="dl-card featured">
-          <div class="dl-badge">⭐ KHUYÊN DÙNG</div>
+          <div class="dl-badge">🪟 WINDOWS 10/11</div>
           <div>
-            <h3 style="font-size:1.28rem;margin-bottom:6px;">⚡ AdobeSpeedCleaner.exe (Bản Giao Diện Pro v2.8.0)</h3>
-            <p style="color:var(--text-muted);font-size:.92rem;margin-bottom:18px;">
-              Giao diện đồ họa WPF Dark Studio Tiếng Việt đầy đủ 6 Tab + Trực Khay hệ thống &amp; Tự động cập nhật GitHub. Biên dịch thuần bằng <strong>Native C# .NET Framework (<code>csc.exe</code>)</strong>.
+            <h3 style="font-size:1.22rem;margin-bottom:6px;">⚡ AdobeSpeedCleaner.exe (Pro v2.9.0)</h3>
+            <p style="color:var(--text-muted);font-size:.9rem;margin-bottom:16px;">
+              Giao diện đồ họa WPF Dark Studio Tiếng Việt 6 Tab + Trực Khay hệ thống &amp; Tự động cập nhật GitHub. Biên dịch thuần bằng <strong>Native C# .NET (<code>csc.exe</code>)</strong>.
             </p>
             <ul class="dl-specs">
-              <li>✅ Mở lên trong 0.15 giây, không cần cài đặt thêm bất kỳ runtime nào</li>
-              <li>✅ Sạch cảnh báo Antivirus + Tự động kiểm tra &amp; cập nhật bản mới 1 chạm</li>
-              <li>✅ Đầy đủ Dọn Cache, Junction, Đồ Nghề/Plugin, Lightroom, Fix Remove Tool &amp; Cứu hộ</li>
+              <li>✅ Mở lên trong 0.15 giây, không cần cài đặt (Portable)</li>
+              <li>✅ Bảo trì 1 chạm, Junction <code>mklink /J</code> &amp; Safe Config Patcher</li>
+              <li>✅ Nén SQLite <code>.lrcat</code> (<code>winsqlite3.dll</code>) &amp; Fix Remove Tool</li>
               <li>✅ Tương thích hoàn hảo Windows 10 &amp; Windows 11 (64-bit)</li>
             </ul>
           </div>
           <div class="dl-footer">
-            <div style="font-size:.84rem;color:var(--text-muted);">
-              Kích thước: <strong id="gui-size" style="color:#fff">~406 KB</strong> • Lượt tải: <strong id="gui-dl" style="color:#6ee7b7">--</strong>
+            <div style="font-size:.83rem;color:var(--text-muted);">
+              Kích thước: <strong id="gui-size" style="color:#fff">~406 KB</strong> • Tải: <strong id="gui-dl" style="color:#6ee7b7">--</strong>
             </div>
-            <a href="https://github.com/hoangdiep99/adobe-speed-cleaner/releases/latest/download/AdobeSpeedCleaner.exe" class="btn btn-emerald">
-              ⬇️ Tải AdobeSpeedCleaner.exe
+            <a href="https://github.com/hoangdiep99/adobe-speed-cleaner/releases/latest/download/AdobeSpeedCleaner.exe" class="btn btn-emerald btn-sm">
+              ⬇️ Tải bản Windows
+            </a>
+          </div>
+        </div>
+
+        <div class="dl-card featured" style="border-color:rgba(59,130,246,0.5);background:linear-gradient(160deg,rgba(37,99,235,0.12),var(--bg-card) 60%);">
+          <div class="dl-badge" style="background:#2563eb;">🍎 MACOS (M1–M4 &amp; INTEL)</div>
+          <div>
+            <h3 style="font-size:1.22rem;margin-bottom:6px;">🍎 AdobeSpeedCleaner_Mac.dmg (Universal)</h3>
+            <p style="color:var(--text-muted);font-size:.9rem;margin-bottom:16px;">
+              Ứng dụng đồ họa <strong>Native SwiftUI</strong> thuần macOS (Universal Binary hỗ trợ cả chip Apple Silicon M1/M2/M3/M4 &amp; Mac Intel, từ macOS 12+).
+            </p>
+            <ul class="dl-specs">
+              <li>✅ Bảo trì 1 chạm, Dọn Cache <code>~/Library/Caches/Adobe</code> &amp; Xả RAM</li>
+              <li>✅ Chuyển ổ Symlink sang SSD rời (<code>/Volumes</code>) &amp; Xuất Đồ nghề <code>.ZIP</code></li>
+              <li>✅ Nén SQLite <code>.lrcat</code>, Fix Remove Tool 2026 &amp; Mở khóa <code>CSXS</code></li>
+              <li>💡 Lần đầu mở: Chạy file <code>Mo_Khoa_Lan_Dau.command</code> kèm sẵn trong DMG</li>
+            </ul>
+          </div>
+          <div class="dl-footer">
+            <div style="font-size:.83rem;color:var(--text-muted);">
+              Kích thước: <strong id="mac-size" style="color:#fff">Universal</strong> • Tải: <strong id="mac-dl" style="color:#93c5fd">--</strong>
+            </div>
+            <a href="https://github.com/hoangdiep99/adobe-speed-cleaner/releases/latest/download/AdobeSpeedCleaner_Mac.dmg" class="btn btn-primary btn-sm">
+              ⬇️ Tải bản macOS (.dmg)
             </a>
           </div>
         </div>
 
         <div class="dl-card">
           <div>
-            <h3 style="font-size:1.28rem;margin-bottom:6px;">💻 AdobeSpeedCleaner_CLI.exe (Bản Dòng Lệnh / KTV)</h3>
-            <p style="color:var(--text-muted);font-size:.92rem;margin-bottom:18px;">
-              Phiên bản Console dành cho kỹ thuật viên muốn chạy báo cáo chẩn đoán nhanh hoặc tích hợp vào script tự động hóa phòng máy.
+            <h3 style="font-size:1.22rem;margin-bottom:6px;">💻 AdobeSpeedCleaner_CLI.exe (Bản KTV)</h3>
+            <p style="color:var(--text-muted);font-size:.9rem;margin-bottom:16px;">
+              Phiên bản Console Windows dành cho kỹ thuật viên chạy báo cáo chẩn đoán nhanh hoặc tích hợp script triển khai phòng máy.
             </p>
             <ul class="dl-specs">
-              <li>✅ Lệnh <code>--scan-only</code> &amp; <code>--dry-run</code>: Báo cáo và mô phỏng dọn dẹp an toàn 100%</li>
-              <li>✅ Lệnh <code>--auto-clean</code> &amp; <code>--snapshot-dir</code>: Exit code chuẩn (<code>0</code> OK, <code>2</code> Locked, <code>3</code> Hash mismatch)</li>
-              <li>✅ Lệnh <code>--self-test</code>: Chạy bộ Unit Test kiểm chứng Snapshot, Safe Patcher &amp; SHA-256</li>
-              <li>✅ Tự biên dịch kèm <code>SHA256SUMS.txt</code> chỉ với 1 lệnh <code>.\Build.ps1</code></li>
+              <li>✅ Lệnh <code>--scan-only</code> &amp; <code>--dry-run</code>: Mô phỏng an toàn 100%</li>
+              <li>✅ Lệnh <code>--auto-clean</code> &amp; <code>--snapshot-dir</code>: Exit code <code>0 / 2 / 3</code></li>
+              <li>✅ Lệnh <code>--self-test</code>: Kiểm chứng Snapshot, Patcher &amp; SQLite</li>
+              <li>✅ Tự biên dịch kèm <code>SHA256SUMS.txt</code> với <code>.\Build.ps1</code></li>
             </ul>
           </div>
           <div class="dl-footer">
-            <div style="font-size:.84rem;color:var(--text-muted);">
-              Kích thước: <strong id="cli-size" style="color:#fff">~406 KB</strong> • Lượt tải: <strong id="cli-dl" style="color:#93c5fd">--</strong>
+            <div style="font-size:.83rem;color:var(--text-muted);">
+              Kích thước: <strong id="cli-size" style="color:#fff">~406 KB</strong> • Tải: <strong id="cli-dl" style="color:#93c5fd">--</strong>
             </div>
-            <a href="https://github.com/hoangdiep99/adobe-speed-cleaner/releases/latest/download/AdobeSpeedCleaner_CLI.exe" class="btn btn-outline">
+            <a href="https://github.com/hoangdiep99/adobe-speed-cleaner/releases/latest/download/AdobeSpeedCleaner_CLI.exe" class="btn btn-outline btn-sm">
               ⬇️ Tải Bản CLI
             </a>
           </div>
@@ -1066,8 +1093,8 @@
 
       <div class="stat-row">
         <div class="stat-box">
-          <div class="stat-val" id="stat-version">v2.8.0</div>
-          <div class="stat-label">Phiên bản hiện tại</div>
+          <div class="stat-val" id="stat-version">v2.9.0</div>
+          <div class="stat-label">Windows &amp; macOS</div>
         </div>
         <div class="stat-box">
           <div class="stat-val" id="stat-downloads">--</div>
@@ -1134,6 +1161,10 @@
           <details>
             <summary>Chuyển ổ bằng Junction (mklink /J) khác gì với xóa thư mục Creative Cloud Libraries?</summary>
             <p>Nếu bạn xóa tay thư mục <code>Creative Cloud Libraries</code>, bạn có nguy cơ mất kho tư liệu chưa kịp đồng bộ hoặc khi mở lại Photoshop nó sẽ tự tải ngược cả chục GB về lại làm đầy ổ <code>C:</code> như cũ. Chuyển bằng <strong>Junction (mklink /J)</strong> giữ nguyên 100% file ở ổ đĩa phụ, ổ <code>C:</code> trống hẳn ra mà Photoshop vẫn đọc kho tư liệu mượt mà không phải tải lại.</p>
+          </details>
+          <details>
+            <summary>Trên máy Mac (macOS) khi mở lần đầu bị báo chặn &quot;unidentified developer&quot; thì mở thế nào?</summary>
+            <p>Do ứng dụng miễn phí mã nguồn mở không thu phí chứng chỉ Apple Developer, ở lần mở đầu tiên sau khi kéo <strong>Adobe Speed Cleaner.app</strong> vào thư mục <code>Applications</code>, bạn chỉ cần nhấp chuột phải vào file <code>Mo_Khoa_Lan_Dau_(Neu_Mac_Bao_Chan).command</code> nằm sẵn trong bộ cài <code>.dmg</code> chọn <strong>Open</strong> (hoặc chạy lệnh Terminal: <code>xattr -cr &quot;/Applications/Adobe Speed Cleaner.app&quot;</code>) là từ lần sau mở bình thường 1 chạm.</p>
           </details>
           <details>
             <summary>Nếu máy mình bị lỗi bản quyền Adobe (báo Unlicensed dù còn gói) thì dùng công cụ nào?</summary>
@@ -1224,6 +1255,14 @@
           } else if (asset.name === 'AdobeSpeedCleaner_CLI.exe') {
             document.getElementById('cli-size').textContent = kb + ' KB';
             document.getElementById('cli-dl').textContent = (asset.download_count || 0).toLocaleString('vi-VN');
+          } else if (asset.name === 'AdobeSpeedCleaner_Mac.dmg') {
+            const label = kb >= 1024 ? (kb / 1024).toFixed(1) + ' MB' : kb + ' KB';
+            const macSz = document.getElementById('mac-size');
+            const heroMacSz = document.getElementById('hero-mac-size');
+            const macDl = document.getElementById('mac-dl');
+            if (macSz) macSz.textContent = label;
+            if (heroMacSz) heroMacSz.textContent = '(' + label + ')';
+            if (macDl) macDl.textContent = (asset.download_count || 0).toLocaleString('vi-VN');
           }
         });
       } catch (e) {}

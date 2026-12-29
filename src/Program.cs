@@ -16,13 +16,13 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using WinForms = System.Windows.Forms;
 
-[assembly: AssemblyTitle("Adobe Speed Cleaner Pro v2.8.0")]
+[assembly: AssemblyTitle("Adobe Speed Cleaner Pro v2.9.0")]
 [assembly: AssemblyDescription("Trung tâm Bảo trì 1 chạm, Dọn Cache, SQLite LRCAT Vacuum, Safe Patch + Snapshot & Cứu hộ Adobe")]
 [assembly: AssemblyCompany("DIP Studio")]
 [assembly: AssemblyProduct("Adobe Speed Cleaner Pro")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 DIP Studio")]
-[assembly: AssemblyVersion("2.8.0.0")]
-[assembly: AssemblyFileVersion("2.8.0.0")]
+[assembly: AssemblyVersion("2.9.0.0")]
+[assembly: AssemblyFileVersion("2.9.0.0")]
 [assembly: ComVisible(false)]
 
 namespace AdobeSpeedCleaner
@@ -126,7 +126,7 @@ namespace AdobeSpeedCleaner
             int smartScore;
             List<SmartConfigFinding> findings = SmartConfigAndProfileService.InspectAllAdobeConfigs(out smartScore);
 
-            Console.WriteLine("=== ADOBE SPEED CLEANER PRO v2.8.0 - BAO CAO TONG THE ===");
+            Console.WriteLine("=== ADOBE SPEED CLEANER PRO v2.9.0 - BAO CAO TONG THE ===");
             Console.WriteLine(string.Format(">>> DIEM CAU HINH THONG MINH (SMART CONFIG SCORE): {0}/100 ({1} hang muc) | SnapshotDir: {2}",
                 smartScore, findings.Count, SnapshotEngine.GetSnapshotRootDirectory()));
             foreach (SmartConfigFinding f in findings)
@@ -502,7 +502,7 @@ namespace AdobeSpeedCleaner
             try
             {
                 _trayIcon = new WinForms.NotifyIcon();
-                _trayIcon.Text = "Adobe Speed Cleaner Pro v2.8.0 (Trực bảo vệ Scratch Disk)";
+                _trayIcon.Text = "Adobe Speed Cleaner Pro v2.9.0 (Trực bảo vệ Scratch Disk)";
                 try
                 {
                     string exePath = Assembly.GetExecutingAssembly().Location;
@@ -606,7 +606,7 @@ namespace AdobeSpeedCleaner
             Window.Hide();
             if (_trayIcon != null)
             {
-                _trayIcon.ShowBalloonTip(2500, "Adobe Speed Cleaner Pro v2.8.0",
+                _trayIcon.ShowBalloonTip(2500, "Adobe Speed Cleaner Pro v2.9.0",
                     "Đang trực nhẹ ở khay hệ thống (0% CPU) để canh dung lượng Scratch Disk. Nhấp đúp để mở lại.",
                     WinForms.ToolTipIcon.Info);
             }
@@ -625,7 +625,7 @@ namespace AdobeSpeedCleaner
             string xaml = @"
 <Window xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'
         xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'
-        Title='Adobe Speed Cleaner Pro v2.8.0 — Bảo Trì 1 Chạm, Safe Patch + Snapshot, LRCAT Vacuum &amp; Cứu Hộ Adobe'
+        Title='Adobe Speed Cleaner Pro v2.9.0 — Bảo Trì 1 Chạm, Safe Patch + Snapshot, LRCAT Vacuum &amp; Cứu Hộ Adobe'
         Width='1140' Height='795' MinWidth='990' MinHeight='680'
         WindowStartupLocation='CenterScreen'
         Background='#0B1120' Foreground='#F8FAFC'
@@ -786,7 +786,7 @@ namespace AdobeSpeedCleaner
                     <StackPanel Orientation='Horizontal' VerticalAlignment='Center'>
                         <TextBlock Text='Adobe Speed Cleaner' FontSize='19.5' FontWeight='Bold' Foreground='#F8FAFC' Margin='0,0,8,0'/>
                         <Border Background='#064E3B' BorderBrush='#10B981' BorderThickness='1' CornerRadius='5' Padding='7,1' VerticalAlignment='Center'>
-                            <TextBlock Text='PRO STUDIO v2.8' FontSize='10.2' FontWeight='Bold' Foreground='#6EE7B7'/>
+                            <TextBlock Text='PRO STUDIO v2.9' FontSize='10.2' FontWeight='Bold' Foreground='#6EE7B7'/>
                         </Border>
                     </StackPanel>
                     <TextBlock Text='Bảo trì 1 chạm • Quét Render cũ đa ổ đĩa • Chống phân mảnh SQLite .lrcat • Safe Config + Snapshot • Fix Remove Tool'
@@ -1567,7 +1567,7 @@ namespace AdobeSpeedCleaner
                                         <ColumnDefinition Width='Auto'/>
                                         <ColumnDefinition Width='*'/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Text='NHẬT KÝ THAO TÁC (v2.8.0)' FontSize='10.8' FontWeight='Bold' Foreground='#94A3B8' VerticalAlignment='Center' Margin='0,0,12,0'/>
+                                    <TextBlock Text='NHẬT KÝ THAO TÁC (v2.9.0)' FontSize='10.8' FontWeight='Bold' Foreground='#94A3B8' VerticalAlignment='Center' Margin='0,0,12,0'/>
                                     <Button x:Name='BtnCheckUpdateManual' Grid.Column='1' Style='{StaticResource SecondaryButton}' Padding='9,3.5' FontSize='11'
                                             Content='🔄 Kiểm tra cập nhật (Xác thực SHA256SUMS)'/>
                                     <CheckBox x:Name='ChkTelemetryEnabled' Grid.Column='2' HorizontalAlignment='Right' VerticalAlignment='Center' Foreground='#94A3B8' FontSize='11'
@@ -1590,7 +1590,7 @@ namespace AdobeSpeedCleaner
             </Grid.ColumnDefinitions>
 
             <StackPanel Grid.Column='0' VerticalAlignment='Center' Margin='0,0,14,0'>
-                <TextBlock x:Name='StatusText' Text='Đang khởi tạo Adobe Speed Cleaner Pro v2.8.0...' FontSize='12.2' Foreground='#CBD5E1' Margin='0,0,0,5'/>
+                <TextBlock x:Name='StatusText' Text='Đang khởi tạo Adobe Speed Cleaner Pro v2.9.0...' FontSize='12.2' Foreground='#CBD5E1' Margin='0,0,0,5'/>
                 <ProgressBar x:Name='ProgressBar' Height='5' Background='#1E293B' Foreground='#3B82F6' BorderThickness='0' Minimum='0' Maximum='100' Value='0'/>
             </StackPanel>
 
@@ -1896,7 +1896,7 @@ namespace AdobeSpeedCleaner
 
         private void OnWindowLoaded(object sender, RoutedEventArgs e)
         {
-            AppendLog("Khởi động Adobe Speed Cleaner Pro v2.8.0 thành công.");
+            AppendLog("Khởi động Adobe Speed Cleaner Pro v2.9.0 thành công.");
             TelemetryService.TrackAppOpenAsync();
             LoadPrefAppsDropdown();
             StartFullScanAsync();

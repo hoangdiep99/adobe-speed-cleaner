@@ -1,4 +1,4 @@
-# ⚡ Adobe Speed Cleaner Pro v2.8.0 — Bảo Trì 1 Chạm, SQLite LRCAT Vacuum, Safe Patch + Snapshot & Cứu Hộ Adobe
+# ⚡ Adobe Speed Cleaner Pro v2.9.0 (Windows & macOS) — Bảo Trì 1 Chạm, SQLite LRCAT Vacuum, Safe Patch & Cứu Hộ Adobe
 
 > 🌐 **Trang web giới thiệu & tải nhanh (Dễ chia sẻ):** **[https://hoangdiep99.github.io/adobe-speed-cleaner/](https://hoangdiep99.github.io/adobe-speed-cleaner/)**
 
@@ -6,22 +6,20 @@
 [![Tổng lượt tải](https://img.shields.io/github/downloads/hoangdiep99/adobe-speed-cleaner/total?label=T%E1%BB%95ng%20l%C6%B0%E1%BB%A3t%20t%E1%BA%A3i&color=16a34a&style=for-the-badge&logo=windows)](https://github.com/hoangdiep99/adobe-speed-cleaner/releases)
 [![Native C# .NET](https://img.shields.io/badge/Build-100%25%20Native%20C%23%20WPF%20(csc.exe)-059669?style=for-the-badge)](https://github.com/hoangdiep99/adobe-speed-cleaner)
 
-**Adobe Speed Cleaner Pro v2.8.0** là trung tâm tiện ích mã nguồn mở Tiếng Việt siêu nhẹ (`406 KB`, biên dịch thuần **Native C# WPF `.NET Framework`**, khởi động `< 0.2s`, không cần cài thêm thư viện) dành cho anh em nhiếp ảnh, thiết kế và dựng phim dùng bộ Adobe trên Windows 10/11.
+**Adobe Speed Cleaner Pro v2.9.0** là trung tâm tiện ích mã nguồn mở Tiếng Việt siêu nhẹ hỗ trợ cả **Windows 10/11** (`406 KB` thuần **Native C# WPF**) và **macOS 12+ Apple Silicon M1–M4 & Intel** (thuần **Native SwiftUI `.dmg`**) dành cho anh em nhiếp ảnh, thiết kế và dựng phim dùng bộ Adobe.
 
 ---
 
-## 📥 Tải Xuống Nhanh (GitHub Releases)
+## 📥 Tải Xuống Nhanh (Windows & macOS — GitHub Releases)
 
-| Phiên bản | Đặc điểm kỹ thuật | Kích thước | Link tải trực tiếp |
-| :--- | :--- | :---: | :---: |
-| ⚡ **`AdobeSpeedCleaner.exe`** *(Khuyên dùng)* | Giao diện **WPF Dark Studio 6 Tab** Tiếng Việt + Nút Bảo trì 1 chạm, SQLite `.lrcat` Vacuum, Safe Config Patcher & Snapshot Revert, Transaction Junction & Auto-Update. | `406 KB` | [**⬇️ Tải `AdobeSpeedCleaner.exe`**](https://github.com/hoangdiep99/adobe-speed-cleaner/releases/latest/download/AdobeSpeedCleaner.exe) |
-| 💻 **`AdobeSpeedCleaner_CLI.exe`** *(Bản KTV / CLI)* | Bản dòng lệnh chuyên nghiệp hỗ trợ `--scan-only`, `--auto-clean`, `--dry-run`, `--snapshot-dir`, `--self-test` với Exit Code chuẩn (`0` / `2` / `3`). | `406 KB` | [**⬇️ Tải `AdobeSpeedCleaner_CLI.exe`**](https://github.com/hoangdiep99/adobe-speed-cleaner/releases/latest/download/AdobeSpeedCleaner_CLI.exe) |
-| 🔐 **`SHA256SUMS.txt`** *(Chữ ký băm)* | Tệp mã băm SHA-256 tự động xuất từ `Build.ps1` dùng để đối chiếu toàn vẹn & Auto-Update. | `1 KB` | [**⬇️ Tải `SHA256SUMS.txt`**](https://github.com/hoangdiep99/adobe-speed-cleaner/releases/latest/download/SHA256SUMS.txt) |
+| Nền tảng | Tệp cài đặt | Đặc điểm kỹ thuật | Link tải trực tiếp |
+| :--- | :--- | :--- | :---: |
+| 🪟 **Windows 10/11** | **`AdobeSpeedCleaner.exe`** (`406 KB`) | Giao diện **WPF Dark Studio 6 Tab** Tiếng Việt + Bảo trì 1 chạm, SQLite `.lrcat` Vacuum, Safe Config Patcher + Snapshot, Junction & Auto-Update. | [**⬇️ Tải bản Windows (`.exe`)**](https://github.com/hoangdiep99/adobe-speed-cleaner/releases/latest/download/AdobeSpeedCleaner.exe) |
+| 🍎 **macOS (M1–M4 & Intel)** | **`AdobeSpeedCleaner_Mac.dmg`** *(Universal)* | Giao diện **Native SwiftUI Dark Studio** thuần macOS + Bảo trì 1 chạm, chuyển ổ Symlink (`/Volumes`), SQLite `.lrcat` Vacuum, Fix Remove Tool & Xuất Đồ nghề `.ZIP`. | [**⬇️ Tải bản macOS (`.dmg`)**](https://github.com/hoangdiep99/adobe-speed-cleaner/releases/latest/download/AdobeSpeedCleaner_Mac.dmg) |
+| 💻 **Windows CLI / KTV** | **`AdobeSpeedCleaner_CLI.exe`** (`406 KB`) | Bản dòng lệnh hỗ trợ `--scan-only`, `--auto-clean`, `--dry-run`, `--snapshot-dir`, `--self-test` với Exit Code chuẩn (`0 / 2 / 3`). | [**⬇️ Tải bản CLI**](https://github.com/hoangdiep99/adobe-speed-cleaner/releases/latest/download/AdobeSpeedCleaner_CLI.exe) |
+| 🔐 **Chữ ký băm** | **`SHA256SUMS.txt`** | Danh sách mã băm `SHA-256` tự động sinh cho cả Windows `.exe` và macOS `.dmg`. | [**⬇️ Xem `SHA256SUMS.txt`**](https://github.com/hoangdiep99/adobe-speed-cleaner/releases/latest/download/SHA256SUMS.txt) |
 
-```text
-202ec2070a8dcc4fc445ea9f3fa34f44ddbcac3d901a94ba9b030030d44919aa  AdobeSpeedCleaner.exe
-7f383221646f9b4d1b600e365753f9c47a1421a23365d1819755dc5462cbcfef  AdobeSpeedCleaner_CLI.exe
-```
+> 🍎 **Hướng dẫn mở lần đầu trên macOS:** Sau khi kéo `Adobe Speed Cleaner.app` vào thư mục `Applications`, nếu macOS Gatekeeper hỏi xác nhận, bạn chỉ cần chuột phải vào file `Mo_Khoa_Lan_Dau_(Neu_Mac_Bao_Chan).command` có sẵn trong `.dmg` chọn **Open** (hoặc chạy Terminal: `xattr -cr "/Applications/Adobe Speed Cleaner.app"`).
 
 ---
 

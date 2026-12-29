@@ -1,0 +1,65 @@
+name: Build macOS Universal DMG
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Optional GitHub Release tag to attach DMG to (e.g. v2.9.0)"
+        required: false
+        default: ""
+  push:
+    branches: [main]
+    paths:
+      - "macos/**"
+      - ".github/workflows/build-macos.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos-dmg:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build Universal macOS .app & .dmg + Run Self-Tests
+        run: |
+          chmod +x macos/build_mac.sh
+          ./macos/build_mac.sh
+
+      - name: Upload DMG workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AdobeSpeedCleaner_Mac_DMG
+          path: dist/AdobeSpeedCleaner_Mac.dmg
+
+      - name: Attach DMG & update SHA256SUMS.txt on GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_TAG: ${{ github.event.release.tag_name }}
+          INPUT_TAG: ${{ inputs.release_tag }}
+        run: |
+          TAG="${INPUT_TAG:-$EVENT_TAG}"
+          if [ -z "$TAG" ]; then
+            TAG="$(gh release view --json tagName --jq .tagName 2>/dev/null || true)"
+          fi
+          if [ -z "$TAG" ]; then
+            echo "No release tag found yet; skipping release upload."
+            exit 0
+          fi
+
+          echo "Uploading AdobeSpeedCleaner_Mac.dmg to release $TAG..."
+          DMG_SHA="$(shasum -a 256 dist/AdobeSpeedCleaner_Mac.dmg | awk '{print $1}')"
+          mkdir -p rel_tmp
+          gh release download "$TAG" -p "SHA256SUMS.txt" -D rel_tmp || true
+          if [ -f rel_tmp/SHA256SUMS.txt ]; then
+            grep -v "AdobeSpeedCleaner_Mac.dmg" rel_tmp/SHA256SUMS.txt > rel_tmp/SHA256SUMS.new || true
+            mv rel_tmp/SHA256SUMS.new rel_tmp/SHA256SUMS.txt
+          fi
+          echo "${DMG_SHA}  AdobeSpeedCleaner_Mac.dmg" >> rel_tmp/SHA256SUMS.txt
+          cat rel_tmp/SHA256SUMS.txt
+
+          gh release upload "$TAG" dist/AdobeSpeedCleaner_Mac.dmg rel_tmp/SHA256SUMS.txt --clobber
